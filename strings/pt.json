@@ -1,0 +1,143 @@
+{
+  "_about": {
+    "language": "Portuguese (Brazil)",
+    "machine": true,
+    "model": "claude-opus-5-5",
+    "date": "2026-11-30",
+    "run": 44,
+    "glossary": 2,
+    "note": "Machine translated, checked back by a second reading. Corrections welcome.",
+    "reused": 1
+  },
+  "{before} to {after}": "{before} para {after}",
+  "{before} to {after} in {n} minute|{before} to {after} in {n} minutes": {
+    "one": "{before} para {after} em {n} minuto",
+    "many": "{before} para {after} em {n} minutos",
+    "other": "{before} para {after} em {n} minutos"
+  },
+  "{before} to {after} in {n} second|{before} to {after} in {n} seconds": {
+    "one": "{before} para {after} em {n} segundo",
+    "many": "{before} para {after} em {n} segundos",
+    "other": "{before} para {after} em {n} segundos"
+  },
+  "{kbps}k audio": "áudio de {kbps}k",
+  "{kbps}k video": "vídeo de {kbps}k",
+  "{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.": "Limite de {limit}MB, mas a codificação base64 aumenta cerca de 37% no envio, então o arquivo precisa ser menor que isso.",
+  "{n} already small enough|{n} already small enough": {
+    "one": "{n} já pequeno o suficiente",
+    "many": "{n} já pequenos o suficiente",
+    "other": "{n} já pequenos o suficiente"
+  },
+  "{n} attempt|{n} attempts": {
+    "one": "{n} tentativa",
+    "many": "{n} tentativas",
+    "other": "{n} tentativas"
+  },
+  "{n} could not be read or fitted|{n} could not be read or fitted": {
+    "one": "{n} não pôde ser lido ou ajustado",
+    "many": "{n} não puderam ser lidos ou ajustados",
+    "other": "{n} não puderam ser lidos ou ajustados"
+  },
+  "{n} could not get under {limit}|{n} could not get under {limit}": {
+    "one": "{n} não ficou abaixo de {limit}",
+    "many": "{n} não ficaram abaixo de {limit}",
+    "other": "{n} não ficaram abaixo de {limit}"
+  },
+  "{n} fitted|{n} fitted": {
+    "one": "{n} ajustado",
+    "many": "{n} ajustados",
+    "other": "{n} ajustados"
+  },
+  "{n} it cannot read|{n} it cannot read": {
+    "one": "{n} ilegível",
+    "many": "{n} ilegíveis",
+    "other": "{n} ilegíveis"
+  },
+  "{n} picture|{n} pictures": {
+    "one": "{n} imagem",
+    "many": "{n} imagens",
+    "other": "{n} imagens"
+  },
+  "{n} sound file|{n} sound files": {
+    "one": "{n} arquivo de áudio",
+    "many": "{n} arquivos de áudio",
+    "other": "{n} arquivos de áudio"
+  },
+  "{n} video|{n} videos": {
+    "one": "{n} vídeo",
+    "many": "{n} vídeos",
+    "other": "{n} vídeos"
+  },
+  "{name} is an animated WebP, which Just Fits cannot shrink without losing the animation. Convert it to a video first.": "{name} é um WebP animado, que o Just Fits não consegue reduzir sem perder a animação. Converta-o em vídeo primeiro.",
+  "{name} is not a video, picture or sound file that Just Fits can read.": "{name} não é um arquivo de vídeo, imagem ou áudio que o Just Fits consiga ler.",
+  "{size}, under the {limit} limit. Nothing to do.": "{size}, abaixo do limite de {limit}. Nada a fazer.",
+  "{stage}, attempt {n}, aiming lower": "{stage}, tentativa {n}, buscando um tamanho menor",
+  "A video, picture or sound file, or several, or a folder of them": "Um arquivo de vídeo, imagem ou áudio, ou vários, ou uma pasta com eles",
+  "Aiming for {size}": "Meta: {size}",
+  "Already small enough": "Já é pequeno o suficiente",
+  "Already small enough, copied in": "Já é pequeno o suficiente, copiado",
+  "An animated WebP, which it cannot shrink": "Um WebP animado, que não dá para reduzir",
+  "Cannot plan an encode without a duration": "Não é possível planejar a codificação sem a duração",
+  "Cannot plan an encode without a target size": "Não é possível planejar a codificação sem um tamanho de destino",
+  "Compress": "Comprimir",
+  "Compressing": "Comprimindo",
+  "Could not get under {limit}, got to {size}": "Não ficou abaixo de {limit}, chegou a {size}",
+  "Could not read that file": "Não foi possível ler esse arquivo",
+  "Could not tell where that file is. Try \"Choose a file\" instead.": "Não foi possível saber onde está esse arquivo. Tente \"Escolher um arquivo\".",
+  "Discord, free account": "Discord, conta gratuita",
+  "Discord, level 3 boosted server": "Discord, servidor com impulso nível 3",
+  "Done. {before} to {after}, {percent}% smaller.": "Pronto. {before} para {after}, {percent}% menor.",
+  "Done. {results}.": "Pronto. {results}.",
+  "Drop videos, pictures, sound or a folder": "Solte vídeos, imagens, áudios ou uma pasta",
+  "Drop videos, pictures, sound or a folder here": "Solte vídeos, imagens, áudios ou uma pasta aqui",
+  "Each one is saved beside its original, as name-fits.": "Cada um é salvo ao lado do original, como nome-fits.",
+  "Email": "E-mail",
+  "Fitting {at} of {total}": "Ajustando {at} de {total}",
+  "Fitting {at} of {total}, attempt {n}": "Ajustando {at} de {total}, tentativa {n}",
+  "Got it to {size}, still over the line.": "Chegou a {size}, ainda acima do limite.",
+  "It already fits under {limit}.|All {n} already fit under {limit}.": {
+    "one": "Já cabe abaixo de {limit}.",
+    "many": "Todos os {n} já cabem abaixo de {limit}.",
+    "other": "Todos os {n} já cabem abaixo de {limit}."
+  },
+  "It was moved or deleted": "Foi movido ou excluído",
+  "Just Fits is not allowed to open {name}.": "O Just Fits não tem permissão para abrir {name}.",
+  "Just Fits shrinks videos, pictures and sound. To send this as it is, Just Zip packs it into one file.": "O Just Fits reduz vídeos, imagens e áudio. Para enviar isto do jeito que está, o Just Zip junta tudo em um só arquivo.",
+  "Looking at the video": "Analisando o vídeo",
+  "Makes a file small enough to send.": "Deixa um arquivo pequeno o suficiente para enviar.",
+  "Messaging": "Mensagens instantâneas",
+  "Need it as a JPEG instead?": "Precisa dele em JPEG?",
+  "Not a video, picture or sound file Just Fits can read": "Não é um arquivo de vídeo, imagem ou áudio que o Just Fits consiga ler",
+  "Or aim for a size yourself": "Ou escolha um tamanho você mesmo",
+  "Outlook and Microsoft 365": "Outlook e Microsoft 365",
+  "Saved {n} file in {folder}, {beside}|Saved {n} files in {folder}, {beside}": {
+    "one": "{n} arquivo salvo em {folder}, {beside}",
+    "many": "{n} arquivos salvos em {folder}, {beside}",
+    "other": "{n} arquivos salvos em {folder}, {beside}"
+  },
+  "Sending it as a document instead allows up to 2GB.": "Enviar como documento permite até 2GB.",
+  "Server boosts count even if you have no Nitro yourself.": "Os impulsos do servidor valem mesmo que você não tenha Nitro.",
+  "Stopped after {done} of {total}. {results}.": "Parado após {done} de {total}. {results}.",
+  "Stopped part way, nothing kept": "Parado no meio, nada foi mantido",
+  "That already fits.": "Esse já cabe.",
+  "The file could not be fitted. The list says why.|None of the {n} files could be fitted. The list says why for each.": {
+    "one": "Não foi possível ajustar o arquivo. A lista explica o motivo.",
+    "many": "Não foi possível ajustar nenhum dos {n} arquivos. A lista explica o motivo de cada um.",
+    "other": "Não foi possível ajustar nenhum dos {n} arquivos. A lista explica o motivo de cada um."
+  },
+  "The usual one. A boosted server raises it for everyone in that server.": "O padrão. Um servidor com impulso aumenta o limite para todos nele.",
+  "There are no videos or pictures in {name}.": "Não há vídeos nem imagens em {name}.",
+  "There is no picture in that file": "Não há imagem nesse arquivo",
+  "This ffmpeg has no H.264 encoder (libx264), which video needs. Install a full ffmpeg build.": "Este ffmpeg não tem o codificador H.264 (libx264), necessário para vídeo. Instale uma versão completa do ffmpeg.",
+  "This is long for {size}, so the picture will be softer than the original.": "Este vídeo é longo para {size}, então a imagem ficará menos nítida que o original.",
+  "This is long for that size, so the picture will be softer than the original.": "Este vídeo é longo para esse tamanho, então a imagem ficará menos nítida que o original.",
+  "This is too long for {size}: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.": "Este vídeo é longo demais para {size}: espere uma imagem pequena e borrada, e ele ainda pode passar do limite. Uma meta maior ou um trecho mais curto ficaria bem melhor.",
+  "This is too long for {size}: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.": "Isto é longo demais para {size}: o som vai ficar fraco e abafado, e ainda pode passar do limite. Uma meta maior ou uma gravação mais curta soaria bem melhor.",
+  "This is too long for that size: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.": "Este vídeo é longo demais para esse tamanho: espere uma imagem pequena e borrada, e ele ainda pode passar do limite. Uma meta maior ou um trecho mais curto ficaria bem melhor.",
+  "This is too long for that size: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.": "Isto é longo demais para esse tamanho: o som vai ficar fraco e abafado, e ainda pode passar do limite. Uma meta maior ou uma gravação mais curta soaria bem melhor.",
+  "To send them as one file, try Just Zip.": "Para enviá-los como um só arquivo, experimente o Just Zip.",
+  "Trying harder": "Tentando com mais esforço",
+  "Video, images and sound": "Vídeo, imagens e áudio",
+  "WhatsApp video": "Vídeo no WhatsApp",
+  "Where is it going": "Para onde vai"
+}

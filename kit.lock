@@ -1,10 +1,13 @@
 {
-  "kit": "1.0.0",
-  "synced": "2026-11-21",
+  "kit": "1.1.0",
+  "synced": "2026-11-30",
   "files": {
-    "src/renderer/kit/kit.css": "746c32b2712a02785faff7ccaca8077e18542f41e8e1a8669f1e2875c83a45c6",
-    "src/renderer/kit/kit.js": "0bee1615db0395535803380e32c5ad4da2a18f1360b12049dfedb2bc372e702d",
-    "src/kit/scan.cjs": "9760562b2481b43f9b1a1d95facfb0cc3323d4ddea49edcf4c52e5cf27bd5ed4",
-    "src/kit/window.cjs": "a1bfa74d79ca08caf8f3ad23790ffd6cd8821001ae831061dbf8202769e5402f"
+    "src/renderer/kit/kit.css": "b1967bf563e5b7297870f0068711843c51504faec8a466e04e771395dbec9048",
+    "src/renderer/kit/kit.js": "623bddf0fef33e1bd6fcdaf252dee21bd7df9f1b6d457007d1f64a4c3766fc24",
+    "src/kit/scan.cjs": "960e69ac2fd0cdaa1f85e85c4276c6d302f592bb1f90d9cc463b055c53b61d2b",
+    "src/kit/window.cjs": "c5cedf25d3c3064864cbdf769e0a09de400c152db2e4c5168b7b0825955ca277",
+    "src/kit/lang.cjs": "c7b7f5d1546c09e742a3afcc5ac3c698c58221e52bdb0e681741e59622b80157",
+    "src/kit/desktop.cjs": "22794994a189541041be3db2f43b8766c09e3ad6969ee68bdfeb27bf3501e979",
+    "src/kit/family.cjs": "d21450c770c17fbbdc94cf35b5f9191f609ad4f3189d24577835c36d122ac395"
   }
 }

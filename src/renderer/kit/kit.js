@@ -1,4 +1,4 @@
-/* PonderDev kit 1.0.0, built from kit/src. Do not edit: run bin/kit-sync. */
+/* PonderDev kit 1.1.0, built from kit/src. Do not edit: run bin/kit-sync. */
 'use strict';
 /* --- icons.js --- */
 /* kit icons: one set, drawn once, used by name in every Just tool (decided
@@ -113,6 +113,209 @@
   };
 })(window.Kit = window.Kit || {});
 
+/* --- words.js --- */
+/* kit: words, the one way a Just tool says anything in the window
+ * (languages in the kit).
+ *
+ * The English sentence is its own key: the code reads as it always did, and a
+ * sentence nobody has translated yet simply shows in English.
+ *
+ *   const w = KitWords.words(strings, 'de');
+ *   w.t('Choose a file')                               // "Datei auswählen"
+ *   w.t('Unpacked into {folder}', { folder })           // {name} slots are filled in
+ *   w.tn(count, '{n} file', '{n} files')               // the right plural for the language
+ *   w.num(59400)                                       // "59.400"
+ *
+ * strings is { de: { 'Choose a file': 'Datei auswählen', '{n} file|{n} files':
+ * { one: '{n} Datei', other: '{n} Dateien' }, ... }, ... }, built from each
+ * tool's strings/<code>.json and the kit's own by bin/strings.
+ *
+ * This file runs in the window (inside kit.js) and on the main side (inside
+ * src/kit/lang.cjs), so a dialog's title and a button say the same thing.
+ */
+(function (root) {
+  // The languages a tool can be in, each named in its own language, in the
+  // order the menu lists them (decided 2026-11-24: English plus the five
+  // named on 11-21). Portuguese is Brazil's, the larger audience.
+  const LANGUAGES = [
+    ['en', 'English'],
+    ['es', 'Español'],
+    ['pt', 'Português'],
+    ['fr', 'Français'],
+    ['de', 'Deutsch'],
+    ['ja', '日本語'],
+  ];
+  const CODES = LANGUAGES.map(([code]) => code);
+
+  // The first language the system asks for that we have, else English.
+  // 'pt-BR' and 'pt-PT' both take 'pt'; 'en-GB' takes 'en'.
+  function pick(wanted) {
+    const list = Array.isArray(wanted) ? wanted : [wanted];
+    for (const w of list) {
+      const code = String(w || '').toLowerCase().split(/[-_]/)[0];
+      if (CODES.includes(code)) return code;
+    }
+    return 'en';
+  }
+
+  const fill = (text, vars) => String(text).replace(/\{(\w+)\}/g, (m, k) => (vars && Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
+
+  function words(strings, lang) {
+    const code = CODES.includes(lang) ? lang : 'en';
+    const table = (strings && strings[code]) || {};
+    let rules = null;
+    try { rules = new Intl.PluralRules(code); } catch (e) { rules = null; }
+    const num = (n, opts) => {
+      try { return new Intl.NumberFormat(code, opts).format(n); } catch (e) { return String(n); }
+    };
+    return {
+      lang: code,
+      t(source, vars) {   // strings: passes on
+        const said = table[source];
+        return fill(typeof said === 'string' && said ? said : source, vars);
+      },
+      // one and other are the English forms; the key is both, joined by '|'
+      tn(n, one, other, vars = {}) {
+        const v = Object.assign({ n: num(n) }, vars);
+        const said = table[`${one}|${other}`];
+        if (said && typeof said === 'object') {
+          const form = said[rules ? rules.select(n) : 'other'] || said.other;
+          if (form) return fill(form, v);
+        }
+        return fill(n === 1 ? one : other, v);
+      },
+      num,
+    };
+  }
+
+  const api = { LANGUAGES, CODES, pick, words, fill };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.KitWords = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* --- parts/lang.js --- */
+/* kit part: the window's language.
+ *
+ * Every word the window shows goes through Kit.t, so it can be in the
+ * person's language:
+ *
+ *   const { t, tn } = Kit;
+ *   button.textContent = t('Choose files');
+ *   note.textContent = tn(count, '{n} file left out', '{n} files left out');
+ *   <h2 data-t>Make an archive</h2>          static words in the page: data-t
+ *   <button data-t-title="Start again">       an attribute: data-t-title,
+ *                                             data-t-aria-label, data-t-placeholder
+ *
+ * The strings come from src/renderer/strings.js (window.KitStrings), which
+ * bin/strings writes from the tool's strings/<code>.json and the kit's own;
+ * the page loads it before kit.js.
+ *
+ * The language is the system's when we have it, else English, until the
+ * person picks another from the footer (Kit.footer draws the button). The
+ * choice is kept in the kit's own store, so it holds across versions.
+ * Picking one reloads the window in it, so nothing is left half translated;
+ * it is not offered while a run is going. A tool that refuses navigation
+ * hands over reload (the bridge's reloadWindow: main reloads the window, which
+ * a page cannot do for itself), and keep, which is told just before the
+ * reload so the tool can put back what was on screen, a finished result
+ * above all.
+ *
+ * The tool hands over what only it knows, once, before anything else:
+ *
+ *   Kit.languages({
+ *     tell: api.language,                // main side: its dialogs follow (kit/lang.cjs)
+ *     mistake: api.translationMistake,   // opens the tool's issue page for a wrong translation
+ *     busy: () => busy,                  // no switching mid-run
+ *     reload: api.reloadWindow,          // main reloads the window (a page cannot, where navigation is refused)
+ *     keep: () => saveWhatIsShown(),     // told just before the reload
+ *   });
+ */
+(function (Kit) {
+  const W = window.KitWords;
+  const strings = window.KitStrings || {};
+  const KEY = 'kit.settings';
+  const readChoice = () => {
+    try { const saved = JSON.parse(window.localStorage.getItem(KEY) || '{}'); return typeof saved.language === 'string' ? saved.language : 'auto'; } catch (e) { return 'auto'; }
+  };
+  const writeChoice = (code) => {
+    try {
+      let saved = {};
+      try { saved = JSON.parse(window.localStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
+      if (typeof saved !== 'object' || Array.isArray(saved)) saved = {};
+      saved.language = code;
+      window.localStorage.setItem(KEY, JSON.stringify(saved));
+      return true;
+    } catch (e) { return false; }
+  };
+
+  const chosen = readChoice();
+  const lang = chosen !== 'auto' && W.CODES.includes(chosen) ? chosen : W.pick(navigator.languages || [navigator.language]);
+  const w = W.words(strings, lang);
+
+  Kit.LANGUAGES = W.LANGUAGES;
+  Kit.lang = w.lang;
+  Kit.t = w.t;
+  Kit.tn = w.tn;
+  Kit.num = w.num;
+  // A language is offered only when its strings are there (English always is).
+  Kit.offered = () => W.LANGUAGES.filter(([code]) => code === 'en' || (strings[code] && Object.keys(strings[code]).length));
+  // True when the window is in a language a machine translated (every one but English for now).
+  Kit.machine = () => w.lang !== 'en';
+  document.documentElement.lang = w.lang;
+
+  // Static words in the page: an element with data-t has its own text as the
+  // key; data-t-<attribute> holds the key for that attribute. Safe to run again
+  // on what a tool adds later (the English is kept in data-t-source).
+  Kit.translate = function translate(root = document) {
+    for (const node of root.querySelectorAll('[data-t]')) {
+      if (!node.dataset.tSource) node.dataset.tSource = node.textContent.replace(/\s+/g, ' ').trim();
+      node.textContent = w.t(node.dataset.tSource);   // strings: passes on
+    }
+    for (const attr of ['title', 'aria-label', 'placeholder', 'alt']) {
+      for (const node of root.querySelectorAll(`[data-t-${attr}]`)) node.setAttribute(attr, w.t(node.getAttribute(`data-t-${attr}`)));   // strings: passes on
+    }
+  };
+
+  const hooks = { tell: null, mistake: null, busy: () => false, reload: null, keep: null };
+  Kit.languages = function languages({ tell, mistake, busy, reload, keep } = {}) {
+    if (tell) hooks.tell = tell;
+    if (mistake) hooks.mistake = mistake;
+    if (busy) hooks.busy = busy;
+    if (reload) hooks.reload = reload;
+    if (keep) hooks.keep = keep;
+    if (hooks.tell) { try { Promise.resolve(hooks.tell(w.lang)).catch(() => {}); } catch (e) { /* the main side keeps English */ } }
+    return { lang: w.lang };
+  };
+
+  // Used by the footer: switch, or report a wrong translation.
+  Kit.chooseLanguage = function chooseLanguage(code) {
+    if (hooks.busy()) return false;
+    if (!W.CODES.includes(code)) return false;
+    writeChoice(code);
+    if (code === w.lang) return true;
+    if (hooks.keep) { try { hooks.keep(); } catch (e) { /* the switch still goes ahead */ } }
+    // Main reloads the window when the tool gives the bridge's call: a page's
+    // own reload is a navigation, which a tool that refuses navigation cancels.
+    if (hooks.reload) {
+      let asked = null;
+      try { asked = hooks.reload(); } catch (e) { asked = false; }   // the call never reached main: the page reloads itself
+      // Only main's plain "no" means the page reloads itself. A rejected call is
+      // what this page sees when main has reloaded it already and the page is
+      // going away; reloading again then would load the window twice, and the
+      // first load would already have used up what keep saved.
+      Promise.resolve(asked).then((ok) => { if (ok === false) window.location.reload(); }, () => {});
+    } else window.location.reload();
+    return true;
+  };
+  Kit.reportMistake = function reportMistake() {
+    if (hooks.mistake) { try { Promise.resolve(hooks.mistake(w.lang)).catch(() => {}); } catch (e) { /* nothing to open */ } }
+  };
+  Kit.languageBusy = () => hooks.busy();
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => Kit.translate());
+  else Kit.translate();
+})(window.Kit = window.Kit || {});
+
 /* --- parts/start.js --- */
 /* kit part: the start screen (option A) and the file row.
  *
@@ -130,19 +333,21 @@
  *   start.reset();
  */
 (function (Kit) {
+  // Kit.t (parts/lang.js) when it is loaded; the English, with its {slots} filled, when not
+  const t = (s, v) => (Kit.t ? Kit.t(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 
   // also: { label, onClick } a second way to change, beside Change (a folder,
   // on Windows and Linux where one picker cannot take both); Change then reads
   // changeLabel ('Change file').
-  Kit.fileRow = function fileRow(root, { icon = 'file', onChange, also, changeLabel = 'Change file' } = {}) {
+  Kit.fileRow = function fileRow(root, { icon = 'file', onChange, also, changeLabel } = {}) {
     root.classList.add('k-file');
     root.replaceChildren();
     const text = el('div', 'k-file-text');
     const name = el('p', 'k-file-name');
     const facts = el('p', 'k-file-facts');
     text.append(name, facts);
-    const change = el('button', 'btn btn-ghost btn-tight', also ? changeLabel : 'Change');
+    const change = el('button', 'btn btn-ghost btn-tight', also ? (changeLabel || t('Change file')) : t('Change'));
     change.type = 'button';
     if (onChange) change.addEventListener('click', onChange);
     let pic = Kit.icon(icon);
@@ -173,7 +378,7 @@
   // the plain version (decided 2026-11-20).
   Kit.versionLabel = function versionLabel(v) {
     const m = /^(\d+\.\d+\.\d+)-./.exec(String(v || ''));
-    return m ? `${m[1]} (pre-release)` : String(v || '');
+    return m ? t('{version} (pre-release)', { version: m[1] }) : String(v || '');
   };
 
   Kit.start = function start(root, o) {
@@ -185,7 +390,7 @@
     if (o.version) title.append(el('span', 'k-version', Kit.versionLabel(o.version)));
     head.append(title, el('p', 'sub', o.line));
     const zone = el('section', 'k-zone');
-    const btn = el('button', 'btn btn-primary', o.choose || 'Choose a file');
+    const btn = el('button', 'btn btn-primary', o.choose || t('Choose a file'));
     btn.type = 'button';
     const err = el('p', 'k-error');
     // also: a second way in, as a quieter button beside the first (Zip's "Open an archive")
@@ -204,24 +409,24 @@
     // skill: { copy: async () => the tool's SKILL.md text, about: () => opens its how-it-works page }
     if (o.skill) {
       const line = el('p', 'k-skill');
-      const copy = el('button', 'linky', 'Copy skill');
+      const copy = el('button', 'linky', t('Copy skill'));
       copy.type = 'button';
-      const about = el('button', 'linky', "What's this?");
+      const about = el('button', 'linky', t("What's this?"));
       about.type = 'button';
       const note = el('p', 'k-skill-about hint');
       note.hidden = true;
-      note.textContent = `A skill is a short file that teaches an assistant (Claude, ChatGPT, or one on your own computer) to run ${o.name} for you.`;
-      line.append('Use it with your assistant', el('span', 'k-skill-sep', '·'), copy, el('span', 'k-skill-sep', '·'), about);
+      note.textContent = t('A skill is a short file that teaches an assistant (Claude, ChatGPT, or one on your own computer) to run {name} for you.', { name: o.name });
+      line.append(t('Use it with your assistant'), el('span', 'k-skill-sep', '·'), copy, el('span', 'k-skill-sep', '·'), about);
       copy.addEventListener('click', async () => {
         try {
           const text = await o.skill.copy();
           await navigator.clipboard.writeText(text);
-          copy.textContent = 'Copied';
-        } catch { copy.textContent = 'Could not copy'; }
-        setTimeout(() => { copy.textContent = 'Copy skill'; }, 2200);
+          copy.textContent = t('Copied');
+        } catch { copy.textContent = t('Could not copy'); }
+        setTimeout(() => { copy.textContent = t('Copy skill'); }, 2200);
       });
       if (o.skill.about) {
-        const how = el('button', 'linky', 'How it works');
+        const how = el('button', 'linky', t('How it works'));
         how.type = 'button';
         how.addEventListener('click', () => o.skill.about());
         note.append(' ', how);
@@ -259,6 +464,8 @@
  *   Kit.swatches(el, ['#ffffff', '#000000', '#ffd400'], { value, custom: true, onChange })
  */
 (function (Kit) {
+  // Kit.t (parts/lang.js) when it is loaded; the English, with its {slots} filled, when not
+  const t = (s, v) => (Kit.t ? Kit.t(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
   Kit.segmented = function segmented(root, choices, { value, onChange } = {}) {
     root.classList.add('k-seg');
     root.setAttribute('role', 'group');
@@ -303,7 +510,7 @@
     const add = (c, isCustom) => {
       const s = document.createElement('button');
       s.type = 'button'; s.className = 'k-swatch' + (isCustom ? ' k-swatch-custom' : '');
-      s.dataset.value = c; s.style.setProperty('--swatch', c); s.setAttribute('aria-label', isCustom ? 'Another colour' : c);
+      s.dataset.value = c; s.style.setProperty('--swatch', c); s.setAttribute('aria-label', isCustom ? t('Another colour') : c);
       if (isCustom) {
         const i = document.createElement('input'); i.type = 'color'; i.value = c;
         i.addEventListener('input', () => { s.dataset.value = i.value; s.style.setProperty('--swatch', i.value); set(i.value); if (onChange) onChange(i.value); });
@@ -330,6 +537,8 @@
  *   Kit.grid9(el, { value: 8, onChange })      1..9 in numpad order, 8 = bottom middle
  */
 (function (Kit) {
+  // Kit.t (parts/lang.js) when it is loaded; the English, with its {slots} filled, when not
+  const t = (s, v) => (Kit.t ? Kit.t(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
   Kit.chips = function chips(root, choices, { value, onChange } = {}) {
     root.classList.add('k-chips');
     root.replaceChildren();
@@ -350,7 +559,7 @@
     root.replaceChildren();
     const r = document.createElement('input');
     r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = value;
-    r.title = title || 'Double-click to put it back to 0';
+    r.title = title || t('Double-click to put it back to 0');
     const pill = document.createElement('span'); pill.className = 'pill';
     const show = () => { const v = Number(r.value); pill.textContent = v > 0 ? `+${v}` : String(v); };
     r.addEventListener('input', () => { show(); if (onChange) onChange(Number(r.value)); });
@@ -370,14 +579,14 @@
     return { sync };
   };
 
-  const NAMES = ['', 'Bottom left', 'Bottom middle', 'Bottom right', 'Middle left', 'Centre', 'Middle right', 'Top left', 'Top middle', 'Top right'];
+  const NAMES = () => ['', t('Bottom left'), t('Bottom middle'), t('Bottom right'), t('Middle left'), t('Centre'), t('Middle right'), t('Top left'), t('Top middle'), t('Top right')];
   Kit.grid9 = function grid9(root, { value = 2, onChange } = {}) {
     root.classList.add('k-grid9');
     root.replaceChildren();
     const set = (v) => { for (const b of root.children) b.setAttribute('aria-pressed', String(Number(b.dataset.value) === v)); };
     for (const v of [7, 8, 9, 4, 5, 6, 1, 2, 3]) {
       const b = document.createElement('button');
-      b.type = 'button'; b.dataset.value = v; b.title = NAMES[v]; b.setAttribute('aria-label', NAMES[v]);
+      b.type = 'button'; b.dataset.value = v; const said = NAMES()[v]; b.title = said; b.setAttribute('aria-label', said);
       b.addEventListener('click', () => { set(v); if (onChange) onChange(v); });
       root.append(b);
     }
@@ -392,7 +601,8 @@
  *
  *   Kit.tabs(el, [['tools', 'Tools'], ['flows', 'Workflows']], { value, onChange })
  *   const m = Kit.menu([{ value: 'fade', label: 'Fade', icon: 'layers' }], { value, onPick })
- *   m.openAt(anchorEl)
+ *   m.openAt(anchorEl)                      // { above: true } opens upwards
+ *   items may end with { label, onClick } actions (under a line, not choices)
  */
 (function (Kit) {
   Kit.tabs = function tabs(root, choices, { value, onChange } = {}) {
@@ -416,13 +626,24 @@
     const root = document.createElement('div');
     root.className = 'k-menu'; root.setAttribute('role', 'menu'); root.hidden = true;
     for (const it of items) {
+      // an item with onClick is an action under a line, not a choice (the
+      // language menu's "Spot a mistake?")
+      if (it.onClick) {
+        const a = document.createElement('button');
+        a.type = 'button'; a.setAttribute('role', 'menuitem'); a.className = 'k-menu-action';
+        if (it.icon) a.append(Kit.icon(it.icon));
+        a.append(it.label);
+        a.addEventListener('click', () => { close(); it.onClick(); });
+        root.append(a);
+        continue;
+      }
       const b = document.createElement('button');
       b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.dataset.value = it.value;
       b.setAttribute('aria-checked', String(it.value === value));
       if (it.icon) b.append(Kit.icon(it.icon));
       b.append(it.label);
       b.addEventListener('click', () => {
-        for (const o of root.children) o.setAttribute('aria-checked', String(o === b));
+        for (const o of root.querySelectorAll('[role="menuitemradio"]')) o.setAttribute('aria-checked', String(o === b));
         close(); if (onPick) onPick(it.value);
       });
       root.append(b);
@@ -432,11 +653,13 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
     document.addEventListener('pointerdown', (e) => { if (!root.hidden && !root.contains(e.target)) close(); });
     return {
-      openAt(anchor) {
+      // above: open upwards, for a control at the foot of the window (the footer)
+      openAt(anchor, { above = false } = {}) {
         const r = anchor.getBoundingClientRect();
         root.style.setProperty('--x', `${Math.round(Math.min(r.left, innerWidth - 200))}px`);
         root.style.setProperty('--y', `${Math.round(r.bottom + 6)}px`);
         root.hidden = false;
+        if (above) root.style.setProperty('--y', `${Math.round(Math.max(6, r.top - root.offsetHeight - 6))}px`);
         root.querySelector('[aria-checked="true"]')?.focus();
       },
       close,
@@ -456,6 +679,7 @@
  *   run.working({ what: 'Converting to JPEG', count: '58 of 120', fraction: 0.48,
  *                 file: 'IMG_4580.HEIC', left: 'About 9 seconds left' });
  *   run.working({ what: 'First pass', unknown: true });   // a step whose length can't be known:
+ *   run.working({ what, unknown: true, note: 'A tar is read through once first.' });  // a sentence that wraps
  *                                                          // the bar sweeps instead of sitting still
  *   run.queue([{ name: 'IMG_4403.HEIC', state: 'done' }, { name: 'IMG_4511.HEIC', state: 'failed', note: 'Not a photo' }]);
  *   run.done({ title: 'Done. 120 photos converted', detail: '21.4 MB of JPEG in 20 seconds',
@@ -467,6 +691,8 @@
  * in here: in here is only what happens once the button is pressed.
  */
 (function (Kit) {
+  // Kit.t (parts/lang.js) when it is loaded; the English, with its {slots} filled, when not
+  const t = (s, v) => (Kit.t ? Kit.t(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
   // the queue's marks are kit icons: waiting, working, check (done), close (failed)
   const mark = (state) => Kit.icon({ waiting: 'waiting', working: 'working', done: 'check', failed: 'close' }[state] || 'waiting', { cls: 'k-q-mark' });
   const el = (tag, cls, text) => {
@@ -502,8 +728,11 @@
     const file = el('span', 'k-run-file');
     const left = el('span', 'k-run-left');
     sub.append(file, left);
-    const cancel = button('btn btn-ghost btn-tight k-run-cancel', 'Cancel', o.onCancel);
-    working.append(bar, line, sub, cancel);
+    // a sentence about the step (why it can't be measured yet): wraps, in the
+    // page's font, so a longer language is never cut off
+    const note = el('p', 'k-run-note');
+    const cancel = button('btn btn-ghost btn-tight k-run-cancel', t('Cancel'), o.onCancel);
+    working.append(bar, line, sub, note, cancel);
 
     const queueBox = el('section', 'k-run-queue');
     const list = el('ol');
@@ -514,14 +743,14 @@
     const detail = el('p', 'k-run-done-detail');
     const where = el('p', 'k-run-done-where');
     const actions = el('div', 'k-run-done-actions');
-    const reveal = button('btn btn-ghost', 'Show me the file', o.onReveal);
-    const again = button('linky', 'Start again', o.onAgain);
+    const reveal = button('btn btn-ghost', t('Show me the file'), o.onReveal);
+    const again = button('linky', t('Start again'), o.onAgain);
     actions.append(reveal, again);
     done.append(title, detail, where, actions);
 
     const failed = el('section', 'k-run-failed');
     const err = el('p', 'k-error');
-    const retry = button('btn btn-ghost', 'Try again', o.onRetry);
+    const retry = button('btn btn-ghost', t('Try again'), o.onRetry);
     failed.append(err, retry);
 
     root.append(working, queueBox, done, failed);
@@ -531,8 +760,10 @@
       // known (Fits' first pass on a slow machine): the bar sweeps, so it is
       // plain that something is happening, and stops sweeping as soon as a
       // real fraction comes in (decided 2026-11-20).
-      working({ what: w = 'Working', count: c = '', fraction = 0, unknown = false, file: f = '', left: l = '' } = {}) {
+      working({ what: w = t('Working'), count: c = '', fraction = 0, unknown = false, file: f = '', left: l = '', note: n = '' } = {}) {
         setState('working');
+        note.textContent = n;
+        note.hidden = !n;
         what.textContent = w;
         count.textContent = c;
         file.textContent = f;
@@ -559,12 +790,12 @@
       // reveal: false when there is no file to show (it already fitted, it was
       // stopped); tone: 'over' when it did not get all the way
       // revealLabel: 'Show me the folder' when what it shows is a results folder.
-      done({ title: t = 'Done.', detail: d = '', where: w = '', reveal: showReveal = true, revealLabel = 'Show me the file', tone = '' } = {}) {
+      done({ title: ti = t('Done.'), detail: d = '', where: w = '', reveal: showReveal = true, revealLabel = t('Show me the file'), tone = '' } = {}) {
         setState('done');
         reveal.hidden = !showReveal;
         reveal.textContent = revealLabel;
         done.classList.toggle('over', tone === 'over');
-        title.textContent = t;
+        title.textContent = ti;
         detail.textContent = d;
         where.textContent = w;
       },
@@ -588,10 +819,12 @@
  *   veil.say('Drop to replace the video');   // when where it goes changes
  */
 (function (Kit) {
+  // Kit.t (parts/lang.js) when it is loaded; the English, with its {slots} filled, when not
+  const t = (s, v) => (Kit.t ? Kit.t(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
   // say: a sentence, or a function giving it when the drag starts (it can follow the screen)
   // when: a function; while it returns false (a run is going) there is no veil and no drop
   // onOver(on): told when a file comes over the window and leaves it (to light a start zone)
-  Kit.veil = function veil({ say = 'Drop it here', icon = 'plus', onDrop, when = () => true, onOver } = {}) {
+  Kit.veil = function veil({ say = t('Drop it here'), icon = 'plus', onDrop, when = () => true, onOver } = {}) {
     const root = document.createElement('div');
     root.className = 'k-veil'; root.hidden = true;
     const p = document.createElement('p');
@@ -632,8 +865,14 @@
  * Three places (decided 2026-11-20): the licences on the left, the promise in
  * the middle, the credit on the right. The version is not here: it is beside
  * the name on the start screen (Kit.start), which every window shows.
+ *
+ * Beside the licences sits the language: the current one's name and
+ * a menu of the others, with "Machine translated. Spot a mistake?" under them
+ * when the window is in a machine-translated language.
  */
 (function (Kit) {
+  // Kit.t (parts/lang.js) when it is loaded; the English, with its {slots} filled, when not
+  const t = (s, v) => (Kit.t ? Kit.t(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
   Kit.PROMISE = 'Nothing is uploaded, and your originals are never touched.';
   // promise: only for a tool whose truth is different, one that talks to a
   // network by design (Clipboard, the Tool Belt's updates); everyone else says
@@ -642,19 +881,38 @@
     root.classList.add('k-footer');
     root.replaceChildren();
     const lic = document.createElement('button');
-    lic.type = 'button'; lic.id = 'licences'; lic.className = 'k-footer-licences'; lic.textContent = 'Licences and credits';
+    lic.type = 'button'; lic.id = 'licences'; lic.className = 'k-footer-licences'; lic.textContent = t('Licences and credits');
     const promiseEl = document.createElement('span');
     promiseEl.className = 'k-footer-promise';
-    promiseEl.textContent = promise || Kit.PROMISE;
+    promiseEl.textContent = promise || t('Nothing is uploaded, and your originals are never touched.');
     const site = document.createElement('button');
     site.type = 'button'; site.id = 'site'; site.className = 'k-footer-credit';
     const mark = document.createElement('span'); mark.className = 'k-mark';
     const dev = document.createElement('b'); dev.textContent = 'Dev';
     mark.append('Ponder', dev);
-    site.append('Powered by ', mark);
+    site.append(t('Powered by') + ' ', mark);
     if (onSite) site.addEventListener('click', onSite);
     if (onLicences) lic.addEventListener('click', onLicences);
-    root.append(lic, promiseEl, site);
+    // The language, beside the licences: its own name, in its own
+    // language, so a person who cannot read the current one still finds theirs.
+    const left = document.createElement('span');
+    left.className = 'k-footer-start';
+    left.append(lic);
+    const offered = Kit.offered ? Kit.offered() : [];
+    if (offered.length > 1) {
+      const lang = document.createElement('button');
+      lang.type = 'button'; lang.id = 'language'; lang.className = 'k-footer-lang';
+      lang.setAttribute('aria-haspopup', 'menu');
+      lang.title = t('Language');
+      const name = (offered.find(([c]) => c === Kit.lang) || offered[0])[1];
+      lang.append(Kit.icon('language'), name);
+      const items = offered.map(([value, label]) => ({ value, label }));
+      if (Kit.machine && Kit.machine()) items.push({ label: t('Machine translated. Spot a mistake?'), onClick: () => Kit.reportMistake() });
+      const menu = Kit.menu(items, { value: Kit.lang, onPick: (code) => Kit.chooseLanguage(code) });
+      lang.addEventListener('click', () => { if (!Kit.languageBusy()) menu.openAt(lang, { above: true }); });
+      left.append(lang);
+    }
+    root.append(left, promiseEl, site);
   };
 })(window.Kit = window.Kit || {});
 
@@ -737,4 +995,63 @@
     };
   };
 })(window.Kit = window.Kit || {});
-window.Kit.VERSION = '1.0.0';
+
+/* --- parts/family.js --- */
+/* kit part: family hints. The tools are separate, and they complete
+ * each other: when a tool is handed something a sibling does, it says so in
+ * one line and offers that sibling's page (decided 2026-11-24).
+ *
+ *   const hint = Kit.hint(document.getElementById('hint'), { open: api.openSibling });
+ *   hint.show('justzip', t('Just Fits shrinks videos and pictures. To send this as it is, Just Zip packs it into one file.'));
+ *   hint.clear();
+ *   Kit.kindOf('report.pdf')       // 'document'
+ *
+ * The button says "Try Just Zip" and asks the main side to open that tool's
+ * page on ponderdev.com (src/kit/family.cjs): the page never hands over an
+ * address, only a tool's id from the family list, so nothing else can open.
+ */
+(function (Kit) {
+  // Kit.t (parts/lang.js) when it is loaded; the English, with its {slots} filled, when not
+  const t = (s, v) => (Kit.t ? Kit.t(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
+
+  // The released tools a hint may point to, by id. A tool joins when it ships.
+  Kit.FAMILY = { justzip: 'Just Zip', justfits: 'Just Fits', justjpeg: 'Just JPEG', justcut: 'Just Cut' };
+
+  // What kind of thing a file is, from its name alone, the same in every tool.
+  const KINDS = {
+    video: ['mp4', 'mov', 'm4v', 'mkv', 'webm', 'avi', 'wmv', 'flv', 'mpg', 'mpeg', '3gp', 'mts', 'm2ts'],
+    heic: ['heic', 'heif', 'hif'],
+    picture: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'tif', 'tiff', 'bmp', 'avif'],
+    raw: ['dng', 'cr2', 'cr3', 'nef', 'arw', 'orf', 'rw2', 'raf', 'srw', 'pef'],
+    audio: ['mp3', 'm4a', 'wav', 'aac', 'flac', 'ogg', 'opus', 'aiff', 'aif'],
+    archive: ['zip', 'tar', 'gz', 'tgz', '7z', 'rar', 'xz', 'bz2'],
+    document: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'txt', 'csv', 'pages', 'numbers', 'key', 'epub'],
+  };
+  Kit.kindOf = function kindOf(name) {
+    const ext = String(name || '').toLowerCase().split(/[\\/]/).pop().split('.').slice(1).pop() || '';
+    for (const [kind, list] of Object.entries(KINDS)) if (list.includes(ext)) return kind;
+    return 'other';
+  };
+
+  Kit.hint = function hint(root, { open } = {}) {
+    root.classList.add('k-hint');
+    root.hidden = true;
+    return {
+      show(id, say) {
+        const name = Kit.FAMILY[id];
+        if (!name || !say) { root.hidden = true; return; }
+        root.replaceChildren();
+        const text = document.createElement('span');
+        text.textContent = say;
+        const go = document.createElement('button');
+        go.type = 'button'; go.className = 'linky k-hint-go'; go.dataset.sibling = id;
+        go.textContent = t('Try {name}', { name });
+        go.addEventListener('click', () => { if (open) open(id); });
+        root.append(Kit.icon('info'), text, go);
+        root.hidden = false;
+      },
+      clear() { root.hidden = true; root.replaceChildren(); },
+    };
+  };
+})(window.Kit = window.Kit || {});
+window.Kit.VERSION = '1.1.0';

@@ -1,0 +1,626 @@
+{
+  "{before} to {after}": {
+    "where": [
+      "src/renderer/app.js:546"
+    ],
+    "context": [
+      "if (it.result === 'fitted') return t('{before} to {after}', { before: human(it.before), after: human(it.after) });"
+    ]
+  },
+  "{before} to {after} in {n} minute|{before} to {after} in {n} minutes": {
+    "where": [
+      "src/renderer/app.js:721"
+    ],
+    "context": [
+      ": tn(Math.round(took / 60), '{before} to {after} in {n} minute', '{before} to {after} in {n} minutes', sizes);"
+    ]
+  },
+  "{before} to {after} in {n} second|{before} to {after} in {n} seconds": {
+    "where": [
+      "src/renderer/app.js:720"
+    ],
+    "context": [
+      ": took < 60 ? tn(took, '{before} to {after} in {n} second', '{before} to {after} in {n} seconds', sizes)"
+    ]
+  },
+  "{kbps}k audio": {
+    "where": [
+      "src/renderer/app.js:505",
+      "src/renderer/app.js:510"
+    ],
+    "context": [
+      "if (res.plan.audioKbps) bits.push(t('{kbps}k audio', { kbps: res.plan.audioKbps }));",
+      "if (res.plan.audioKbps) bits.push(t('{kbps}k audio', { kbps: res.plan.audioKbps }));"
+    ]
+  },
+  "{kbps}k video": {
+    "where": [
+      "src/renderer/app.js:504"
+    ],
+    "context": [
+      "bits.push(t('{kbps}k video', { kbps: res.plan.videoKbps }));"
+    ]
+  },
+  "{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.": {
+    "where": [
+      "src/plan.js:86"
+    ],
+    "context": [
+      "? w.t('{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.', { limit: t.limitMb })"
+    ]
+  },
+  "{n} already small enough|{n} already small enough": {
+    "where": [
+      "src/renderer/app.js:702"
+    ],
+    "context": [
+      "if (skipped) parts.push(tn(skipped, '{n} already small enough', '{n} already small enough'));"
+    ]
+  },
+  "{n} attempt|{n} attempts": {
+    "where": [
+      "src/renderer/app.js:512"
+    ],
+    "context": [
+      "if (res.attempts > 1) bits.push(tn(res.attempts, '{n} attempt', '{n} attempts'));"
+    ]
+  },
+  "{n} could not be read or fitted|{n} could not be read or fitted": {
+    "where": [
+      "src/renderer/app.js:704"
+    ],
+    "context": [
+      "if (failed) parts.push(tn(failed, '{n} could not be read or fitted', '{n} could not be read or fitted'));"
+    ]
+  },
+  "{n} could not get under {limit}|{n} could not get under {limit}": {
+    "where": [
+      "src/renderer/app.js:703"
+    ],
+    "context": [
+      "if (over) parts.push(tn(over, '{n} could not get under {limit}', '{n} could not get under {limit}', { limit: human(target) }));"
+    ]
+  },
+  "{n} fitted|{n} fitted": {
+    "where": [
+      "src/renderer/app.js:701"
+    ],
+    "context": [
+      "if (fitted || (!skipped && !over && !failed)) parts.push(tn(fitted, '{n} fitted', '{n} fitted'));"
+    ]
+  },
+  "{n} it cannot read|{n} it cannot read": {
+    "where": [
+      "src/renderer/app.js:326"
+    ],
+    "context": [
+      "unreadable && tn(unreadable, '{n} it cannot read', '{n} it cannot read'),"
+    ]
+  },
+  "{n} picture|{n} pictures": {
+    "where": [
+      "src/renderer/app.js:324"
+    ],
+    "context": [
+      "pictures && tn(pictures, '{n} picture', '{n} pictures'),"
+    ]
+  },
+  "{n} sound file|{n} sound files": {
+    "where": [
+      "src/renderer/app.js:325"
+    ],
+    "context": [
+      "sounds && tn(sounds, '{n} sound file', '{n} sound files'),"
+    ]
+  },
+  "{n} video|{n} videos": {
+    "where": [
+      "src/renderer/app.js:323"
+    ],
+    "context": [
+      "videos && tn(videos, '{n} video', '{n} videos'),"
+    ]
+  },
+  "{name} is an animated WebP, which Just Fits cannot shrink without losing the animation. Convert it to a video first.": {
+    "where": [
+      "src/engine.cjs:135"
+    ],
+    "context": [
+      "throw Object.assign(new Error(say().t('{name} is an animated WebP, which Just Fits cannot shrink without losing the animation. Convert it to a video first.', { name: path.basename(file) })), { code: 'animated-webp' });"
+    ]
+  },
+  "{name} is not a video, picture or sound file that Just Fits can read.": {
+    "where": [
+      "src/main.cjs:243"
+    ],
+    "context": [
+      "return words.t('{name} is not a video, picture or sound file that Just Fits can read.', { name });"
+    ]
+  },
+  "{size}, under the {limit} limit. Nothing to do.": {
+    "where": [
+      "src/renderer/app.js:480"
+    ],
+    "context": [
+      "detail: t('{size}, under the {limit} limit. Nothing to do.', { size: human(res.size), limit: human(res.limit) }),"
+    ]
+  },
+  "{stage}, attempt {n}, aiming lower": {
+    "where": [
+      "src/renderer/app.js:419"
+    ],
+    "context": [
+      "what: p.attempt > 0 ? t('{stage}, attempt {n}, aiming lower', { stage: p.stage, n: p.attempt + 1 }) : p.stage,"
+    ]
+  },
+  "A video, picture or sound file, or several, or a folder of them": {
+    "where": [
+      "src/renderer/app.js:86"
+    ],
+    "context": [
+      "takes: t('A video, picture or sound file, or several, or a folder of them'),"
+    ]
+  },
+  "Aiming for {size}": {
+    "where": [
+      "src/renderer/app.js:145"
+    ],
+    "context": [
+      "el('aim').textContent = runState() === 'idle' ? t('Aiming for {size}', { size: human(targetBytes) }) : '';"
+    ]
+  },
+  "Already small enough": {
+    "where": [
+      "src/renderer/app.js:544"
+    ],
+    "context": [
+      "if (it.result === 'skipped') return it.copied ? t('Already small enough, copied in') : t('Already small enough');"
+    ]
+  },
+  "Already small enough, copied in": {
+    "where": [
+      "src/renderer/app.js:544"
+    ],
+    "context": [
+      "if (it.result === 'skipped') return it.copied ? t('Already small enough, copied in') : t('Already small enough');"
+    ]
+  },
+  "An animated WebP, which it cannot shrink": {
+    "where": [
+      "src/renderer/app.js:591"
+    ],
+    "context": [
+      "if (code === 'animated-webp') return t('An animated WebP, which it cannot shrink');"
+    ]
+  },
+  "Cannot plan an encode without a duration": {
+    "where": [
+      "src/plan.js:198",
+      "src/plan.js:248"
+    ],
+    "context": [
+      "if (!(durationSec > 0)) throw new Error(planWords.t('Cannot plan an encode without a duration'));",
+      "if (!(durationSec > 0)) throw new Error(planWords.t('Cannot plan an encode without a duration'));"
+    ]
+  },
+  "Cannot plan an encode without a target size": {
+    "where": [
+      "src/plan.js:199",
+      "src/plan.js:249"
+    ],
+    "context": [
+      "if (!(targetBytes > 0)) throw new Error(planWords.t('Cannot plan an encode without a target size'));",
+      "if (!(targetBytes > 0)) throw new Error(planWords.t('Cannot plan an encode without a target size'));"
+    ]
+  },
+  "Compress": {
+    "where": [
+      "src/renderer/index.html:46"
+    ],
+    "context": [
+      "<button type=\"button\" id=\"go\" class=\"btn btn-primary btn-wide k-action\" data-t>Compress</button>"
+    ]
+  },
+  "Compressing": {
+    "where": [
+      "src/engine.cjs:313",
+      "src/engine.cjs:375",
+      "src/engine.cjs:399"
+    ],
+    "context": [
+      "onProgress: (v) => onProgress({ stage: say().t('Compressing'), progress: 0.35 + v * 0.65, attempt }),",
+      "onProgress: (v) => onProgress({ stage: say().t('Compressing'), progress: v, attempt }),",
+      "onProgress({ stage: attempt ? say().t('Trying harder') : say().t('Compressing'), progress: attempt / 5, attempt });"
+    ]
+  },
+  "Could not get under {limit}, got to {size}": {
+    "where": [
+      "src/renderer/app.js:545"
+    ],
+    "context": [
+      "if (it.result === 'over') return t('Could not get under {limit}, got to {size}', { limit: human(it.limit), size: human(it.after) });"
+    ]
+  },
+  "Could not read that file": {
+    "where": [
+      "src/engine.cjs:88",
+      "src/engine.cjs:164"
+    ],
+    "context": [
+      "child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(reason() || say().t('Could not read that file')))));",
+      "if (!(durationSec > 0)) throw new Error(say().t('Could not read that file'));"
+    ]
+  },
+  "Could not tell where that file is. Try \"Choose a file\" instead.": {
+    "where": [
+      "src/renderer/app.js:243"
+    ],
+    "context": [
+      ": { ok: false, message: t('Could not tell where that file is. Try \"Choose a file\" instead.') };"
+    ]
+  },
+  "Discord, free account": {
+    "where": [
+      "src/plan.js:66"
+    ],
+    "context": [
+      "{ id: 'discord', group: 'Discord', label: w.t('Discord, free account'), mb: 10,"
+    ]
+  },
+  "Discord, level 3 boosted server": {
+    "where": [
+      "src/plan.js:69"
+    ],
+    "context": [
+      "{ id: 'discord-boost3', group: 'Discord', label: w.t('Discord, level 3 boosted server'), mb: 100,"
+    ]
+  },
+  "Done. {before} to {after}, {percent}% smaller.": {
+    "where": [
+      "src/renderer/app.js:498"
+    ],
+    "context": [
+      ": t('Done. {before} to {after}, {percent}% smaller.', { before: human(res.before), after: human(res.bytes), percent: saved });"
+    ]
+  },
+  "Done. {results}.": {
+    "where": [
+      "src/renderer/app.js:710"
+    ],
+    "context": [
+      "else title = t('Done. {results}.', { results });"
+    ]
+  },
+  "Drop videos, pictures, sound or a folder": {
+    "where": [
+      "src/renderer/app.js:115",
+      "src/renderer/app.js:149"
+    ],
+    "context": [
+      "say: t('Drop videos, pictures, sound or a folder'),",
+      "veil.say(batch ? t('Drop to use these instead') : chosen ? t('Drop to use this file instead') : t('Drop videos, pictures, sound or a folder'));"
+    ]
+  },
+  "Drop videos, pictures, sound or a folder here": {
+    "where": [
+      "src/renderer/app.js:84"
+    ],
+    "context": [
+      "say: t('Drop videos, pictures, sound or a folder here'),"
+    ]
+  },
+  "Each one is saved beside its original, as name-fits.": {
+    "where": [
+      "src/renderer/app.js:349"
+    ],
+    "context": [
+      "? t('Each one is saved beside its original, as name-fits.')"
+    ]
+  },
+  "Email": {
+    "where": [
+      "src/plan.js:73",
+      "src/plan.js:74"
+    ],
+    "context": [
+      "{ id: 'gmail', group: w.t('Email'), label: 'Gmail', limitMb: 25, encoded: true },",
+      "{ id: 'outlook', group: w.t('Email'), label: w.t('Outlook and Microsoft 365'), limitMb: 20, encoded: true },"
+    ]
+  },
+  "Fitting {at} of {total}": {
+    "where": [
+      "src/renderer/app.js:578"
+    ],
+    "context": [
+      ": t('Fitting {at} of {total}', at),"
+    ]
+  },
+  "Fitting {at} of {total}, attempt {n}": {
+    "where": [
+      "src/renderer/app.js:577"
+    ],
+    "context": [
+      ": p && p.attempt > 0 ? t('Fitting {at} of {total}, attempt {n}', { ...at, n: p.attempt + 1 })"
+    ]
+  },
+  "Got it to {size}, still over the line.": {
+    "where": [
+      "src/renderer/app.js:497"
+    ],
+    "context": [
+      "? t('Got it to {size}, still over the line.', { size: human(res.bytes) })"
+    ]
+  },
+  "It already fits under {limit}.|All {n} already fit under {limit}.": {
+    "where": [
+      "src/renderer/app.js:709"
+    ],
+    "context": [
+      "else if (skipped === items.length) title = tn(items.length, 'It already fits under {limit}.', 'All {n} already fit under {limit}.', { limit: human(target) });"
+    ]
+  },
+  "It was moved or deleted": {
+    "where": [
+      "src/renderer/app.js:592"
+    ],
+    "context": [
+      "if (code === 'missing') return t('It was moved or deleted');"
+    ]
+  },
+  "Just Fits is not allowed to open {name}.": {
+    "where": [
+      "src/main.cjs:242"
+    ],
+    "context": [
+      "if (code === 'denied') return words.t('Just Fits is not allowed to open {name}.', { name });"
+    ]
+  },
+  "Just Fits shrinks videos, pictures and sound. To send this as it is, Just Zip packs it into one file.": {
+    "where": [
+      "src/renderer/app.js:256"
+    ],
+    "context": [
+      "familyHint.show('justzip', t('Just Fits shrinks videos, pictures and sound. To send this as it is, Just Zip packs it into one file.'));"
+    ]
+  },
+  "Looking at the video": {
+    "where": [
+      "src/engine.cjs:304"
+    ],
+    "context": [
+      "onProgress: (v) => onProgress({ stage: say().t('Looking at the video'), progress: v * 0.35, attempt }),"
+    ]
+  },
+  "Makes a file small enough to send.": {
+    "where": [
+      "src/renderer/app.js:82"
+    ],
+    "context": [
+      "line: t('Makes a file small enough to send.'),"
+    ]
+  },
+  "Messaging": {
+    "where": [
+      "src/plan.js:76",
+      "src/plan.js:78",
+      "src/plan.js:79",
+      "src/plan.js:80",
+      "src/plan.js:81"
+    ],
+    "context": [
+      "{ id: 'whatsapp', group: w.t('Messaging'), label: w.t('WhatsApp video'), mb: 16,",
+      "{ id: 'signal', group: w.t('Messaging'), label: 'Signal', mb: 100 },",
+      "{ id: 'imessage', group: w.t('Messaging'), label: 'iMessage', mb: 100 },"
+    ]
+  },
+  "Need it as a JPEG instead?": {
+    "where": [
+      "src/renderer/app.js:264"
+    ],
+    "context": [
+      "if (Kit.kindOf(filePath) === 'heic') familyHint.show('justjpeg', t('Need it as a JPEG instead?'));"
+    ]
+  },
+  "Not a video, picture or sound file Just Fits can read": {
+    "where": [
+      "src/renderer/app.js:590"
+    ],
+    "context": [
+      "if (code === 'unreadable') return t('Not a video, picture or sound file Just Fits can read');"
+    ]
+  },
+  "Or aim for a size yourself": {
+    "where": [
+      "src/renderer/index.html:31"
+    ],
+    "context": [
+      "<label for=\"custom\" data-t>Or aim for a size yourself</label>"
+    ]
+  },
+  "Outlook and Microsoft 365": {
+    "where": [
+      "src/plan.js:74"
+    ],
+    "context": [
+      "{ id: 'outlook', group: w.t('Email'), label: w.t('Outlook and Microsoft 365'), limitMb: 20, encoded: true },"
+    ]
+  },
+  "Saved {n} file in {folder}, {beside}|Saved {n} files in {folder}, {beside}": {
+    "where": [
+      "src/renderer/app.js:731"
+    ],
+    "context": [
+      "where = tn(written.length - besideCount, 'Saved {n} file in {folder}, {beside}', 'Saved {n} files in {folder}, {beside}', {"
+    ]
+  },
+  "Sending it as a document instead allows up to 2GB.": {
+    "where": [
+      "src/plan.js:77"
+    ],
+    "context": [
+      "note: w.t('Sending it as a document instead allows up to 2GB.') },"
+    ]
+  },
+  "Server boosts count even if you have no Nitro yourself.": {
+    "where": [
+      "src/plan.js:70"
+    ],
+    "context": [
+      "note: w.t('Server boosts count even if you have no Nitro yourself.') },"
+    ]
+  },
+  "Stopped after {done} of {total}. {results}.": {
+    "where": [
+      "src/renderer/app.js:708"
+    ],
+    "context": [
+      "else if (stoppedAt !== null) title = t('Stopped after {done} of {total}. {results}.', { done: tried, total: items.length, results });"
+    ]
+  },
+  "Stopped part way, nothing kept": {
+    "where": [
+      "src/renderer/app.js:541"
+    ],
+    "context": [
+      "if (it.mark === 'part') return t('Stopped part way, nothing kept');"
+    ]
+  },
+  "That already fits.": {
+    "where": [
+      "src/renderer/app.js:479"
+    ],
+    "context": [
+      "title: t('That already fits.'),"
+    ]
+  },
+  "The file could not be fitted. The list says why.|None of the {n} files could be fitted. The list says why for each.": {
+    "where": [
+      "src/renderer/app.js:692"
+    ],
+    "context": [
+      "run.failed(tn(items.length, 'The file could not be fitted. The list says why.', 'None of the {n} files could be fitted. The list says why for each.'));"
+    ]
+  },
+  "The usual one. A boosted server raises it for everyone in that server.": {
+    "where": [
+      "src/plan.js:67"
+    ],
+    "context": [
+      "note: w.t('The usual one. A boosted server raises it for everyone in that server.') },"
+    ]
+  },
+  "There are no videos or pictures in {name}.": {
+    "where": [
+      "src/renderer/app.js:303"
+    ],
+    "context": [
+      ": t('There are no videos or pictures in {name}.', { name: label }));"
+    ]
+  },
+  "There is no picture in that file": {
+    "where": [
+      "src/engine.cjs:175",
+      "src/engine.cjs:178"
+    ],
+    "context": [
+      "if (!video) throw new Error(say().t('There is no picture in that file'));",
+      "if (!(video.width > 0 && video.height > 0)) throw new Error(say().t('There is no picture in that file'));"
+    ]
+  },
+  "This ffmpeg has no H.264 encoder (libx264), which video needs. Install a full ffmpeg build.": {
+    "where": [
+      "src/engine.cjs:331"
+    ],
+    "context": [
+      "throw new Error(`${say().t('This ffmpeg has no H.264 encoder (libx264), which video needs. Install a full ffmpeg build.')}\\n${err.message}`);"
+    ]
+  },
+  "This is long for {size}, so the picture will be softer than the original.": {
+    "where": [
+      "src/plan.js:333"
+    ],
+    "context": [
+      "? planWords.t('This is long for {size}, so the picture will be softer than the original.', { size })"
+    ]
+  },
+  "This is long for that size, so the picture will be softer than the original.": {
+    "where": [
+      "src/plan.js:334"
+    ],
+    "context": [
+      ": planWords.t('This is long for that size, so the picture will be softer than the original.');"
+    ]
+  },
+  "This is too long for {size}: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.": {
+    "where": [
+      "src/plan.js:328"
+    ],
+    "context": [
+      "? planWords.t('This is too long for {size}: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.', { size })"
+    ]
+  },
+  "This is too long for {size}: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.": {
+    "where": [
+      "src/plan.js:322"
+    ],
+    "context": [
+      "? planWords.t('This is too long for {size}: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.', { size })"
+    ]
+  },
+  "This is too long for that size: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.": {
+    "where": [
+      "src/plan.js:329"
+    ],
+    "context": [
+      ": planWords.t('This is too long for that size: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.');"
+    ]
+  },
+  "This is too long for that size: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.": {
+    "where": [
+      "src/plan.js:323"
+    ],
+    "context": [
+      ": planWords.t('This is too long for that size: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.');"
+    ]
+  },
+  "To send them as one file, try Just Zip.": {
+    "where": [
+      "src/renderer/app.js:295"
+    ],
+    "context": [
+      "const zipHint = () => familyHint.show('justzip', t('To send them as one file, try Just Zip.'));"
+    ]
+  },
+  "Trying harder": {
+    "where": [
+      "src/engine.cjs:399"
+    ],
+    "context": [
+      "onProgress({ stage: attempt ? say().t('Trying harder') : say().t('Compressing'), progress: attempt / 5, attempt });"
+    ]
+  },
+  "Video, images and sound": {
+    "where": [
+      "src/main.cjs:195"
+    ],
+    "context": [
+      "name: words.t('Video, images and sound'),"
+    ]
+  },
+  "WhatsApp video": {
+    "where": [
+      "src/plan.js:76"
+    ],
+    "context": [
+      "{ id: 'whatsapp', group: w.t('Messaging'), label: w.t('WhatsApp video'), mb: 16,"
+    ]
+  },
+  "Where is it going": {
+    "where": [
+      "src/renderer/index.html:26"
+    ],
+    "context": [
+      "<label for=\"target\" data-t>Where is it going</label>"
+    ]
+  }
+}

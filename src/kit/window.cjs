@@ -1,4 +1,4 @@
-/* PonderDev kit 1.0.0, built from kit/src. Do not edit: run bin/kit-sync. */
+/* PonderDev kit 1.1.0, built from kit/src. Do not edit: run bin/kit-sync. */
 'use strict';
 /*
  * kit, main side: every Just tool window's frame (decided 2026-11-20).
@@ -27,6 +27,26 @@
  * shows "Just Cut" there, not "com.ponderdev.justcut". A menu entry finds the
  * window by StartupWMClass, which the tool's Linux build sets to the same name.
  */
+
+/*
+ * Never a real browser from a test (decided 2026-11-27). With KIT_NO_EXTERNAL=1
+ * in the environment (every window test and every test room sets it), every
+ * shell.openExternal in this process, the kit's and the tool's own, only
+ * records the address and says so on stderr. It is replaced here because every
+ * tool's main requires this file before any window opens. externalOpened()
+ * gives the addresses, for a test to check.
+ */
+const externalOpened = [];
+if (process.env.KIT_NO_EXTERNAL === '1') {
+  try {
+    const { shell } = require('electron');
+    if (shell && !(shell.openExternal && shell.openExternal.kitGuard)) {
+      const guarded = async (url) => { externalOpened.push(String(url)); process.stderr.write(`kit: not opening ${url} (KIT_NO_EXTERNAL=1)\n`); };
+      guarded.kitGuard = true;
+      shell.openExternal = guarded;
+    }
+  } catch (e) { /* not in Electron: nothing to open */ }
+}
 
 // The kit's --bg and --text (kit/src/tokens.css; the kit's tests compare them).
 const BG = '#12131a';
@@ -90,4 +110,4 @@ function dress(win, platform = process.platform) {
   win.on('page-title-updated', () => { contents.executeJavaScript(PUT).catch(() => {}); });
 }
 
-module.exports = { frame, dress, linuxName, BG, TEXT, HEIGHT, CSS };
+module.exports = { frame, dress, linuxName, BG, TEXT, HEIGHT, CSS, externalOpened: () => externalOpened.slice() };

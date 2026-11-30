@@ -19,7 +19,7 @@ const path = require('node:path');
 const plan = require('./plan.js');
 const engine = require('./engine.cjs');
 const binaries = require('./binaries.cjs');
-const { scan, places } = require('./scan.cjs');
+const { scan, places, EXTENSIONS } = require('./scan.cjs');
 
 // Inside a packaged app the extras sit in the app's resources folder (as
 // extraResources put them), not in vendor/. Run that way, by the tool belt or
@@ -30,7 +30,18 @@ const VENDOR = [...packaged('ffmpeg'), path.join(__dirname, '..', 'vendor', 'ffm
 const MB = 1000 * 1000;
 // Names a video must not be given with -o: it comes out as an MP4, so a .mov or
 // a .png would be a file named for what it is not.
+const AUDIO_RIGHT = ['.m4a'];
 const VIDEO_WRONG = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mov', '.mkv', '.webm', '.avi', '.heic'];
+
+// What each kind comes out as, and the engine call that makes it.
+const EXT_OF = { image: '.jpg', audio: '.m4a', video: '.mp4' };
+const fitterFor = (kind) => (kind === 'image' ? engine.fitImage : kind === 'audio' ? engine.fitAudio : engine.fitVideo);
+
+// The line of a result that says how it was made: a frame for a picture or
+// video, a bitrate and channels for sound.
+const madeFields = (info, plan1) => (info.kind === 'audio'
+  ? { kind: 'audio', kbps: plan1.kbps, channels: plan1.channels }
+  : { kind: info.kind, width: plan1.width, height: plan1.height });
 
 function human(bytes) {
   if (bytes >= 1000 * MB) return (bytes / 1000 / MB).toFixed(1) + 'GB';
@@ -46,7 +57,7 @@ const VERSION = require('../package.json').version;
  */
 const OPTIONS = [
   { flags: ['--to'], name: 'to', metavar: 'target', type: 'string', default: 'discord', help: 'where it is going, or a plain size like 25MB' },
-  { flags: ['-o', '--output', '--out'], name: 'output', metavar: 'path', type: 'path', default: null, help: 'where to write it (one file). "-" means stdout. default: beside the input as name-fits.mp4; a folder\'s go into a new "folder (fitted)" beside it' },
+  { flags: ['-o', '--output', '--out'], name: 'output', metavar: 'path', type: 'path', default: null, help: 'where to write it (one file). "-" means stdout. default: beside the input as name-fits.mp4 (sound: name-fits.m4a); a folder\'s go into a new "folder (fitted)" beside it' },
   { flags: ['--json'], name: 'json', type: 'boolean', help: 'results as JSON lines on stdout (stderr when the file goes to stdout)' },
   { flags: ['--progress'], name: 'progress', type: 'boolean', help: 'with --json, progress as JSON lines on stderr' },
   { flags: ['--beside'], name: 'beside', type: 'boolean', help: 'with a folder, save each result beside its original as name-fits instead of in a new "folder (fitted)"' },
@@ -75,12 +86,13 @@ function usage() {
     return `${left.padEnd(30)} ${o.help}`;
   }).join('\n');
   return `Just Fits ${VERSION}
-Makes a file small enough to send.
+Makes a video, picture or sound file small enough to send.
 
   justfits <file> [options]
   justfits <file> <file> ... [options]
   justfits <folder> [options]
   cat clip.mp4 | justfits --to discord > small.mp4
+  justfits song.wav --to gmail          (sound comes out as an AAC .m4a, without cover art)
 
 Several files, or a folder (its subfolders too), are each fitted on their
 own to the same target. Files are saved beside their originals; a folder's
@@ -109,15 +121,15 @@ function describe() {
     // The kit the app is built with (decided 2026-11-20), from the kit's own copy.
     kit: require('./kit/scan.cjs').VERSION,
     command: 'justfits',
-    job: 'Make a video or image small enough to send, under an exact size limit.',
+    job: 'Make a video, image or sound file small enough to send, under an exact size limit.',
     network: false,
-    accepts: { mediaTypes: ['video/*', 'image/*'], extensions: ['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi', '.jpg', '.jpeg', '.png', '.heic', '.webp', '.gif'] },
-    emits: { mediaTypes: ['video/mp4', 'image/jpeg'], extensions: ['.mp4', '.jpg'] },
+    accepts: { mediaTypes: ['video/*', 'image/*', 'audio/*'], extensions: [...EXTENSIONS] },
+    emits: { mediaTypes: ['video/mp4', 'image/jpeg', 'audio/mp4'], extensions: ['.mp4', '.jpg', '.m4a'] },
     arguments: [{ name: 'file', type: 'path', required: false, repeatable: true, help: 'the file to shrink, or several, or a folder of them (subfolders too). "-" or none reads stdin' }],
     options: OPTIONS.map((o) => (o.name === 'to' ? { ...o, values: plan.TARGETS.map((t) => t.id), valuesOpen: true } : o)),
     targets: plan.TARGETS.map((t) => ({ id: t.id, bytes: t.bytes, label: t.label })),
-    output: { video: 'name-fits.mp4 beside the input', picture: 'name-fits.jpg beside the input', taken: 'name-fits 2.mp4, then 3, never over an existing file', withO: '-o names the result: a video must end in .mp4 and a picture in .jpg. A file that already fits is copied to -o as it is and reported as a result line, not a skip, and may keep its own extension', several: 'each file fitted on its own; files named on their own beside their originals, a folder\'s into a new folder beside it, "folder (fitted)" (then "folder (fitted) 2"), subfolders mirrored, each result named name-fits as beside its original, files that already fit copied in under that name so the folder is complete, the folder itself untouched; --beside puts every result beside its original instead; -o and stdin take one file only' },
-    result: { fields: { input: 'path', output: 'path', path: 'path', before: 'integer', after: 'integer', target: 'integer', attempts: 'integer', width: 'integer', height: 'integer', notes: 'array of strings, present when the video is long for the target (a small, blurry or softer picture)' } },
+    output: { video: 'name-fits.mp4 beside the input', picture: 'name-fits.jpg beside the input', sound: 'name-fits.m4a beside the input (AAC, cover art left out)', taken: 'name-fits 2.mp4, then 3, never over an existing file', withO: '-o names the result: a video must end in .mp4, a picture in .jpg and a sound file in .m4a. A file that already fits is copied to -o as it is and reported as a result line, not a skip, and may keep its own extension', several: 'each file fitted on its own; files named on their own beside their originals, a folder\'s into a new folder beside it, "folder (fitted)" (then "folder (fitted) 2"), subfolders mirrored, each result named name-fits as beside its original, files that already fit copied in under that name so the folder is complete, the folder itself untouched; --beside puts every result beside its original instead; -o and stdin take one file only' },
+    result: { fields: { input: 'path', output: 'path', path: 'path', before: 'integer', after: 'integer', target: 'integer', attempts: 'integer', width: 'integer', height: 'integer', kind: "'video', 'image' or 'audio'", kbps: 'integer, sound only: the bitrate it was encoded at', channels: 'integer, sound only: 1 or 2', notes: 'array of strings, present when the video is long for the target (a small, blurry or softer picture), or a sound file is too long for it' } },
     // The desktop app carries ffmpeg; the npm command line uses the one on the
     // PATH, and says how to install it if there is none.
     needs: [{ id: 'ffmpeg', kind: 'binary', bundled: 'in the desktop app; the npm install uses ffmpeg from the PATH' }],
@@ -315,7 +327,7 @@ async function main(argv) {
       if (err.code === 'animated-webp') throw err;
       // ffmpeg's own words ("Invalid data found when processing input") say
       // nothing to a person. The same sentence the window uses.
-      throw Object.assign(new Error(`${fromStdin ? 'What arrived on stdin' : path.basename(input)} is not a video or picture that Just Fits can read.`), { code: 'not-media' });
+      throw Object.assign(new Error(`${fromStdin ? 'What arrived on stdin' : path.basename(input)} is not a video, picture or sound file that Just Fits can read.`), { code: 'not-media' });
     }
     // A picture comes out as a JPEG and a video as an MP4. Asked for the other,
     // the encode would fail late or write a file named for what it is not. A
@@ -332,10 +344,18 @@ async function main(argv) {
       if (info.kind === 'video' && VIDEO_WRONG.includes(ext) && !(same && info.bytes <= target.bytes)) {
         throw new UsageError(`${called} is a video, so it comes out as an MP4. Give -o a name ending in .mp4.`);
       }
+      if (info.kind === 'audio' && !AUDIO_RIGHT.includes(ext) && !(same && info.bytes <= target.bytes)) {
+        throw new UsageError(`${called} is sound, so it comes out as an M4A. Give -o a name ending in .m4a.`);
+      }
+      // A sound file that already fits is copied as it is, so an .m4a name on a FLAC, Opus or WAV
+      // would label it as something it is not, and some players then refuse it.
+      if (info.kind === 'audio' && !same && info.bytes <= target.bytes && !toStdout) {
+        throw new UsageError(`${called} already fits under ${human(target.bytes)}, so it would be copied as it is. Give -o a name ending in ${path.extname(input) || 'its own extension'}, or leave -o out.`);
+      }
     }
     const fits = info.bytes <= target.bytes && !toStdout;
     if (opts.dryRun) {
-      const ext = info.kind === 'image' ? '.jpg' : '.mp4';
+      const ext = EXT_OF[info.kind];
       const would = fits ? (outPath || path.resolve(input)) : (outPath || (toStdout ? '-' : engine.outputPath(path.resolve(input), ext)));
       report.result({ ok: true, dryRun: true, input: fromStdin ? '-' : path.resolve(input), output: would, before: info.bytes, target: target.bytes, fits });
       if (!opts.quiet && !report.on) {
@@ -368,8 +388,9 @@ async function main(argv) {
     // minutes of encoding, not after. It still tries, and exit 4 says if it
     // stayed over.
     const notes = [];
-    if (info.kind === 'video') {
-      const note = plan.lengthNote(plan.planVideo({ ...info, targetBytes: target.bytes }), human(target.bytes));
+    if (info.kind === 'video' || info.kind === 'audio') {
+      const planned = info.kind === 'audio' ? plan.planAudio({ ...info, targetBytes: target.bytes }) : plan.planVideo({ ...info, targetBytes: target.bytes });
+      const note = plan.lengthNote(planned, human(target.bytes));
       if (note) notes.push(note);
       if (notes.length && !report.on && !opts.quiet) process.stderr.write(notes[0] + '\n');
     }
@@ -391,7 +412,7 @@ async function main(argv) {
     if (toStdout) { args.outDir = encodeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-out-')); cleanup.add(encodeDir); }
     else if (outPath) args.outDir = path.dirname(outPath);
 
-    const result = info.kind === 'image' ? await engine.fitImage(args) : await engine.fitVideo(args);
+    const result = await fitterFor(info.kind)(args);
     if (!opts.quiet && !opts.json && process.stderr.isTTY) process.stderr.write('\r\x1b[K');
 
     let finalPath = result.path;
@@ -414,7 +435,7 @@ async function main(argv) {
       ok: !result.over, path: finalPath, input: fromStdin ? '-' : path.resolve(opts.file), output: finalPath,
       before: info.bytes, after: result.bytes, bytes: result.bytes,
       target: target.bytes, attempts: result.attempts,
-      width: result.plan.width, height: result.plan.height,
+      ...madeFields(info, result.plan),
       ...(notes.length ? { notes } : {}),
     });
     if (!report.on && !opts.quiet) {
@@ -462,7 +483,7 @@ async function fitMany(opts, target) {
       info = await engine.probe(ffprobe, f.path);
     } catch (err) {
       const animated = err.code === 'animated-webp';
-      const message = animated ? err.message : `${f.name} is not a video or picture that Just Fits can read.`;
+      const message = animated ? err.message : `${f.name} is not a video, picture or sound file that Just Fits can read.`;
       report.error(animated ? 'animated-webp' : 'not-media', message, f.path);
       tally.failed++;
       say(`${tag}: ${message}`);
@@ -474,7 +495,7 @@ async function fitMany(opts, target) {
     // Already small enough in a folder's results folder: copied in as it is,
     // so the results folder holds the whole folder (decided 2026-11-20).
     const copyIn = fits && Boolean(where.folder);
-    const ext = fits ? path.extname(f.path) : info.kind === 'image' ? '.jpg' : '.mp4';
+    const ext = fits ? path.extname(f.path) : EXT_OF[info.kind];
     if (opts.dryRun) {
       const would = fits && !copyIn ? f.path : engine.outputPath(where.outDir ? path.join(where.outDir, f.name) : f.path, ext, fs.existsSync, where.suffix);
       report.result({ ok: true, dryRun: true, input: f.path, output: would, before: info.bytes, target: target.bytes, fits });
@@ -508,8 +529,9 @@ async function fitMany(opts, target) {
     }
 
     const notes = [];
-    if (info.kind === 'video') {
-      const note = plan.lengthNote(plan.planVideo({ ...info, targetBytes: target.bytes }), human(target.bytes));
+    if (info.kind === 'video' || info.kind === 'audio') {
+      const planned = info.kind === 'audio' ? plan.planAudio({ ...info, targetBytes: target.bytes }) : plan.planVideo({ ...info, targetBytes: target.bytes });
+      const note = plan.lengthNote(planned, human(target.bytes));
       if (note) notes.push(note);
     }
 
@@ -529,7 +551,7 @@ async function fitMany(opts, target) {
       if (where.outDir) fs.mkdirSync(where.outDir, { recursive: true });
       if (where.folder) emptyIfStopped = [where.outDir, where.folder];
       const args = { ffmpeg, file: f.path, info, targetBytes: target.bytes, onProgress, outDir: where.outDir, suffix: where.suffix };
-      result = info.kind === 'image' ? await engine.fitImage(args) : await engine.fitVideo(args);
+      result = await fitterFor(info.kind)(args);
       emptyIfStopped = null;
       if (where.folder) folders.add(where.folder);
     } catch (err) {
@@ -548,7 +570,7 @@ async function fitMany(opts, target) {
       ok: !result.over, path: result.path, input: f.path, output: result.path,
       before: info.bytes, after: result.bytes, bytes: result.bytes,
       target: target.bytes, attempts: result.attempts,
-      width: result.plan.width, height: result.plan.height,
+      ...madeFields(info, result.plan),
       ...(notes.length ? { notes } : {}),
     });
     if (result.over) tally.over++; else tally.fitted++;

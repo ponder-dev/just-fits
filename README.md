@@ -1,11 +1,16 @@
 # Just Fits
 
-Makes a video small enough to send. Point it at a file, pick a limit, and it
+Makes a video, picture or sound file small enough to send. Point it at a file, pick a limit, and it
 compresses to land just under that limit. Everything happens on your machine.
 
 Built because "compress for Discord" is a thing everyone needs and every
 existing answer is either a website you upload your footage to, or a wall of
 ffmpeg flags you have to get right yourself.
+
+Pictures and short clips of it, the newest set for each release, are in its
+press kit on ponderdev.com:
+[press-kit/justfits/manifest.json](https://ponderdev.com/press-kit/justfits/manifest.json)
+lists every one with its address.
 
 ## How it decides
 
@@ -28,6 +33,17 @@ Hitting an exact size is arithmetic, not guesswork:
 All of that lives in `src/plan.js` as pure functions, with no ffmpeg and no
 filesystem anywhere near it, because whether your file comes in under the line
 is the one thing this has to get right. `test/plan.test.cjs` covers it.
+
+### Sound on its own
+
+A sound file (mp3, m4a, aac, wav, flac, ogg, opus, aif, aiff) goes through the
+same arithmetic with nothing else to share the budget: the target, minus 5
+percent and a few KB for the m4a's own headers, becomes one AAC bitrate. It is
+never higher than the source's own bitrate or 192kbps, it is stereo from 64kbps
+and mono below that (only for a source that has two channels), and under 16kbps
+it cannot fit and says so the way a video does. If the result comes out over,
+it tries once more, lower by what it measured. The result is an `.m4a`, and
+cover art is left out, since the size is the point.
 
 ## The presets
 
@@ -82,6 +98,10 @@ npm install -g @ponderdev/justfits
 justfits clip.mp4 --to discord
 ```
 
+Installing or upgrading over Just Fits 1.1.0 or earlier, which installed from
+GitHub under the plain name `justfits`, uninstall that one first with
+`npm uninstall -g justfits`, or npm stops with EEXIST on the `justfits` command.
+
 No dependencies and no bundled encoder, so the install is under 2MB. It uses
 whatever ffmpeg is on your PATH, which on Linux is one package away
 (`pacman -S ffmpeg`, `apt install ffmpeg`). The desktop app carries its own
@@ -90,11 +110,19 @@ told to install a video encoder.
 
 Needs Node 22 or newer, and an ffmpeg with libx264 on the PATH (no minimum version has been tested).
 
+What it takes in:
+
+- Video: mp4, mov, m4v, mkv, webm, avi. Comes out as `.mp4`.
+- Pictures: jpg, png, heic, webp, gif (not an animated webp). Come out as `.jpg`.
+- Sound: mp3, m4a, aac, wav, flac, ogg, opus, aif, aiff. Comes out as `.m4a`
+  (AAC), without cover art.
+
 ```sh
 justfits clip.mp4                      # beside it, as clip-fits.mp4 (a picture becomes clip-fits.jpg)
 justfits clip.mp4 --to gmail           # any preset, or a size like 25MB
 justfits clip.mp4 -o small.mp4         # somewhere specific
 justfits clip.mp4 --json               # for scripting
+justfits song.wav --to gmail           # sound comes out as song-fits.m4a (AAC, no cover art)
 justfits a.mp4 b.mov photo.heic        # several, each fitted on its own
 justfits "Beach day"                   # a folder, its subfolders too, into "Beach day (fitted)"
 justfits "Beach day" --beside          # a folder, each saved beside its original as name-fits
@@ -108,7 +136,7 @@ its subfolders mirrored and each result named `name-fits` as beside the original
 so the new folder holds the whole folder), and the folder itself
 is left as it was; done again, they go into `Beach day (fitted) 2`. `--beside`
 (in the app, Save next to the originals instead) saves each beside its original
-as `name-fits` instead. In a folder it takes the videos and pictures, and
+as `name-fits` instead. In a folder it takes the videos, pictures and sound files, and
 passes over hidden files, the `._name` files a Mac leaves on other disks, and
 its own earlier results (`name-fits.mp4` and the `(fitted)` folders), so a
 folder done twice is not fitted on top of itself. `-o` and stdin take one file
@@ -118,11 +146,11 @@ brings one in). Cancel stops at once: the file being fitted is left as it was,
 the ones already fitted are kept, and no more are started.
 
 `-o` names the one result. A video has to be given an `.mp4` name and a picture
-a `.jpg` name, and anything else is refused before the encode (a file that
+a `.jpg` name, and a sound file an `.m4a` name, and anything else is refused before the encode (a file that
 already fits is copied to `-o` as it is, so it may keep its own extension).
 
 If the name is taken it writes `clip-fits 2.mp4`, then 3, and never over an
-existing file. A file that is neither video nor picture is refused with a
+existing file. A file that is none of video, picture or sound is refused with a
 sentence saying so (exit 1). With input from stdin and no `-o`, the result goes
 to stdout.
 
@@ -168,8 +196,12 @@ The package carries an agent skill, `agents/skills/justfits/SKILL.md`, that
 tells an AI assistant when to reach for Just Fits and how to drive it. Installing
 the command line with `npm install -g` links it in for the assistants set up on
 the machine: into Claude Code's skills folder (`~/.claude/skills/justfits`, or
-under `$CLAUDE_CONFIG_DIR`), and into `~/.agents/skills/justfits`, the shared
-folder that Codex, Gemini CLI, Copilot, Cursor, OpenCode, Amp and Goose read.
+under `$CLAUDE_CONFIG_DIR`) when that folder exists, and into
+`~/.agents/skills/justfits`, the shared folder that Codex, Gemini CLI, Copilot,
+Cursor, OpenCode, Amp and Goose read, only when `~/.agents` is there or one of
+those assistants has its own folder (`~/.codex`, `~/.gemini`, `~/.copilot`,
+`~/.cursor`, or `opencode`, `amp` or `goose` under `~/.config`). With Claude Code
+alone, only the Claude link is made.
 Updating the package updates the skill with it. It never replaces a folder, or
 a link to anywhere else; it only mends a link that an earlier install of Just
 Fits left behind (an uninstall leaves one pointing at nothing). `npm install -g
@@ -195,7 +227,7 @@ The two versions share your settings. A newer version's settings are kept when t
 
 ## Licences
 
-Built with kit 1.0.0, the parts every Just tool shares (the start screen, the
+Built with kit 1.1.0, the parts every Just tool shares (the start screen, the
 run, the footer, the folder intake), from PonderDev's tools workshop. The app's
 licences page and `justfits --describe` (`"kit"`) say the same.
 
@@ -231,9 +263,13 @@ container is a real test of it. The GUI is not testable this way.
 redistribute through our history, and they move on someone else's schedule.
 `npm run fetch-ffmpeg` pulls them, `--all` gets every arch a release needs.
 
-Any GPL build with libx264 works. If a host moves, drop the binaries in by
-hand as `ffmpeg-x64`, `ffmpeg-arm64`, `ffprobe-x64`, `ffprobe-arm64`, or with
-`.exe` on Windows. Nothing in the app cares where they came from.
+Any GPL build with libx264 works, and never a nonfree one: every build, fetched
+or already there, is checked by the configure line it carries, and refused if
+it was built with `--enable-nonfree`, without `--enable-gpl`, or (for ffmpeg)
+without libx264. If a host moves, drop the binaries in by hand as
+`ffmpeg-darwin-arm64`, `ffprobe-linux-x64`, `ffmpeg-win32-x64.exe` and so on
+(the full list is at the top of `scripts/fetch-ffmpeg.mjs`), then run
+`node scripts/fetch-ffmpeg.mjs --verify`, which checks them and fetches nothing.
 
 **Apple Silicon** builds come from osxexperts.net, since evermeet publishes
 x86_64 only. Those are checked against a published SHA256 before installing,

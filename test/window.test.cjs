@@ -1,4 +1,5 @@
 'use strict';
+process.env.KIT_NO_EXTERNAL = '1';   // never the person's real browser: the kit's guard records every external open instead
 
 /*
  * Boots the real window offscreen and checks it renders.
@@ -27,13 +28,25 @@ function tidy(dir) {
 // of leaving it to wait on its time limit.
 process.on('unhandledRejection', (err) => { console.error('\n  window test: ' + ((err && err.stack) || err)); app.exit(1); });
 
+// Its own Electron profile for every run, removed on exit: a test that hangs
+// cannot leave its language (localStorage) or anything else set for the next
+// tool's test, and two runs at once never share a profile.
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), path.basename(path.resolve(__dirname, '..')) + '-window-test-'));
+app.setPath('userData', profile);
+process.on('exit', () => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* left for the system's temp clean-up */ } });
+
 // The real handlers, so this checks the window against what main actually
 // provides rather than against a stub written to make the test pass. Set
 // before the require so main registers nothing and opens no window itself.
 process.env.JUST_TEST_NO_WINDOW = '1';
 require('../src/main.cjs').registerHandlers();
+if (!require('electron').shell.openExternal.kitGuard) throw new Error('shell.openExternal is not guarded, so a click in this test could open the real browser (KIT_NO_EXTERNAL and the kit guard in src/kit/window.cjs)');
 
-const shot = process.argv[2];
+// The screenshot path is the first plain argument after this script's own
+// name; with no name on argv (a packaged app running the test as its main),
+// none, so a picture is never written over the app itself.
+const self = process.argv.findIndex((a) => a.endsWith('window.test.cjs'));
+const shot = self >= 0 ? process.argv.slice(self + 1).find((a) => !a.startsWith('-')) : undefined;
 const problems = [];
 
 app.disableHardwareAcceleration();
@@ -86,9 +99,24 @@ app.whenReady().then(async () => {
     targetSeen: seen(document.getElementById('target')),
     goSeen: seen(document.getElementById('go')),
     fileSeen: seen(document.querySelector('#start .k-file')),
-    promise: document.querySelector('#footer > span').textContent,
+    promise: (document.querySelector('#footer > .k-footer-promise') || {}).textContent,
     poweredBy: document.getElementById('site').innerText.trim(),
     hasLicences: !!document.getElementById('licences'),
+    licencesFirst: (() => {
+      // The licences lead the left place, which the language shares.
+      const kids = [...document.querySelectorAll('#footer > *')].map((n) => n.id || n.className);
+      const left = document.querySelector('#footer > .k-footer-start');
+      return kids.join(',') === 'k-footer-start,k-footer-promise,site' && !!left && !!left.firstElementChild && left.firstElementChild.id === 'licences';
+    })(),
+    // The window's language (the kit's, kit/lang.cjs): main follows it, and a
+    // wrong translation opens the tool's own issue page.
+    languageBridge: typeof window.fits.language === 'function' && typeof window.fits.translationMistake === 'function' && typeof window.fits.reloadWindow === 'function',
+    // A sibling tool's page, by id (the kit's family hints).
+    siblingBridge: typeof window.fits.openSibling === 'function',
+    // The language button is there only when there is a choice to make: with
+    // English alone it is absent.
+    offered: window.Kit.offered().map(([code]) => code),
+    languageButton: !!document.getElementById('language'),
   }; })()`);
 
   if (!checks.bridge) problems.push('preload did not expose window.fits');
@@ -105,12 +133,19 @@ app.whenReady().then(async () => {
   // Before a file: the start screen and nothing else.
   if (checks.name !== 'Just Fits' || checks.line !== 'Makes a file small enough to send.') problems.push(`start screen heading is wrong: ${checks.name} / ${checks.line}`);
   if (!checks.zone) problems.push('the drop zone is not showing');
-  if (checks.say !== 'Drop videos, pictures or a folder here') problems.push('drop zone sentence is wrong: ' + checks.say);
+  if (checks.say !== 'Drop videos, pictures, sound or a folder here') problems.push('drop zone sentence is wrong: ' + checks.say);
   if (checks.browse !== 'Choose a file') problems.push('the choose button is not showing: ' + checks.browse);
   if (checks.targetSeen || checks.goSeen || checks.fileSeen) problems.push('before a file, only the start screen should show (target, Compress or a file row is showing)');
   if (checks.promise !== 'Nothing is uploaded, and your originals are never touched.') problems.push('footer promise is wrong: ' + checks.promise);
   if (!/^Powered by PonderDev$/.test(checks.poweredBy)) problems.push('footer credit is wrong: ' + checks.poweredBy);
   if (!checks.hasLicences) problems.push('no licences link, which the GPL notices need');
+  if (!checks.licencesFirst) problems.push('the footer is the licences (with the language), then the promise, then the credit: the order is wrong');
+  if (!checks.languageBridge) problems.push('the bridge has no language, translationMistake or reloadWindow');
+  if (!checks.siblingBridge) problems.push('the bridge has no openSibling');
+  if (checks.languageButton !== (checks.offered.length > 1)) problems.push(`the language button should show only when more than one language is offered: ${checks.offered.join(', ')} / ${checks.languageButton}`);
+  // The main side answers the language it is told (kit/lang.cjs through the bridge).
+  const told = await win.webContents.executeJavaScript(`window.fits.language('en')`);
+  if (told !== 'en') problems.push('main did not take the window\'s language: ' + told);
   if (!fs.existsSync(path.join(__dirname, '..', 'src', 'renderer', 'licenses.html'))) {
     problems.push('licenses.html missing, run: node scripts/make-licenses.mjs');
   }
@@ -193,10 +228,61 @@ app.whenReady().then(async () => {
   })()`);
   tidy(dir);
   if (!failed.shown) problems.push('a file that is not a video showed no error');
-  if (failed.text !== 'not-a-video.mp4 is not a video or picture that Just Fits can read.') {
+  if (failed.text !== 'not-a-video.mp4 is not a video, picture or sound file that Just Fits can read.') {
     problems.push('a bad file should be named in a plain sentence, saw: ' + failed.text);
   }
   if (failed.landed || failed.go) problems.push('after a bad file, the previous file and Compress were left showing');
+
+  // Family hints. A document it cannot shrink is refused as before,
+  // with one line pointing to Just Zip; Try Just Zip asks main for that
+  // sibling by id, and main opens its ponderdev.com page and nothing else. A
+  // HEIC goes in as ever, with a line for Just JPEG; a folder holding more
+  // than media points to Just Zip while its media still come in; Start again
+  // clears the line. The system's browser is stood in for, so nothing opens.
+  const { shell } = require('electron');
+  const opened = [];
+  const realOpen = shell.openExternal;
+  shell.openExternal = async (url) => { opened.push(url); };
+  const familyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-window-'));
+  const pdf = path.join(familyDir, 'report.pdf');
+  fs.writeFileSync(pdf, '%PDF-1.4 not a picture');
+  const mixed = path.join(familyDir, 'Mixed');
+  fs.mkdirSync(mixed);
+  const dot = path.join(mixed, 'dot.png');
+  fs.writeFileSync(dot, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  fs.writeFileSync(path.join(mixed, 'notes.pdf'), '%PDF-1.4');
+  const heic = path.join(__dirname, 'fixtures', 'phone-heic', 'portrait-arrow.heic');
+  const hints = await win.webContents.executeJavaScript(`(async () => { ${seen}
+    const read = () => { const h = document.getElementById('family-hint'); const b = h.querySelector('.k-hint-go');
+      return { seen: seen(h), text: (h.querySelector('span') || {}).textContent, button: b && b.textContent, sibling: b && b.dataset.sibling }; };
+    await take(${JSON.stringify(pdf)});
+    const doc = { ...read(), error: document.querySelector('#start .k-error').textContent };
+    document.querySelector('#family-hint .k-hint-go').click();
+    await new Promise((r) => setTimeout(r, 100));
+    const url = await window.fits.openSibling('https://example.com');
+    await take(${JSON.stringify(heic)});
+    const photo = { ...read(), landed: document.getElementById('start').classList.contains('landed') };
+    again();
+    const cleared = read();
+    await intake([${JSON.stringify(mixed)}]);
+    const folder = { ...read(), facts: document.querySelector('#start .k-file-facts').textContent };
+    again();
+    await take(${JSON.stringify(dot)});
+    const plain = read();
+    again();
+    return { doc, url, photo, cleared, folder, plain };
+  })()`);
+  shell.openExternal = realOpen;
+  tidy(familyDir);
+  const zipSay = 'Just Fits shrinks videos, pictures and sound. To send this as it is, Just Zip packs it into one file.';
+  if (!hints.doc.seen || hints.doc.text !== zipSay || hints.doc.button !== 'Try Just Zip' || hints.doc.sibling !== 'justzip' || !/report\.pdf/.test(hints.doc.error)) problems.push('a document should be refused with the Just Zip line: ' + JSON.stringify(hints.doc));
+  if (opened.join(',') !== 'https://ponderdev.com/justzip') problems.push('Try Just Zip did not ask main to open Just Zip\'s page: ' + opened.join(', '));
+  if (hints.url !== false) problems.push('main opened something for an address instead of a family id: ' + hints.url);
+  if (!hints.photo.landed || !hints.photo.seen || hints.photo.text !== 'Need it as a JPEG instead?' || hints.photo.sibling !== 'justjpeg') problems.push('a HEIC should come in with the Just JPEG line: ' + JSON.stringify(hints.photo));
+  if (hints.cleared.seen) problems.push('Start again left the family hint showing');
+  if (!hints.folder.seen || hints.folder.text !== 'To send them as one file, try Just Zip.' || !/^1 picture/.test(hints.folder.facts)) problems.push('a folder with more than media should come in with the Just Zip line: ' + JSON.stringify(hints.folder));
+  if (hints.plain.seen) problems.push('a plain picture showed a family hint: ' + JSON.stringify(hints.plain));
+  console.log(`${hints.doc.seen && hints.photo.seen && hints.folder.seen && !hints.cleared.seen && opened.length === 1 ? 'ok' : 'not ok'} - family hints: a document points to Just Zip, a HEIC to Just JPEG, a mixed folder to Just Zip, and Try opens only a family page`);
 
   // A drop anywhere in the window goes to the same intake as the button. A
   // file made in the page has no path on disk, so the intake says so, which
@@ -320,7 +406,7 @@ app.whenReady().then(async () => {
   const want = [
     ['done', 'clip.mp4', /^\d+(\.\d)? (KB|MB) to \d+ KB$/],
     ['done', 'still.png', /^\d+(\.\d)? (KB|MB) to \d+ KB$/],
-    ['failed', 'notes.mp4', /^Not a video or picture Just Fits can read$/],
+    ['failed', 'notes.mp4', /^Not a video, picture or sound file Just Fits can read$/],
     ['done', 'tiny.png', /^Already small enough, copied in$/],
   ];
   const rowsOk = many.rows.length === 4 && want.every(([q, name, note], i) => many.rows[i][0] === q && many.rows[i][1] === name && note.test(many.rows[i][2]));
@@ -484,6 +570,44 @@ app.whenReady().then(async () => {
   tidy(longDir);
   if (!/^This is too long for that size: expect a small, blurry picture/.test(longRun.note || '')) problems.push('a too-long video should come back with the shared note: ' + JSON.stringify(longRun.note));
 
+  // A sound file goes through the same queue and done screen as a video: it
+  // comes in with the sound icon, its size and its length (no frame, no NaN),
+  // is fitted to an m4a, and the card says how long it is and what it was
+  // made at. No Just Zip line comes with it.
+  const soundDir = fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-window-'));
+  const song = path.join(soundDir, 'song.wav');
+  execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100:duration=10', '-ac', '2', song]);
+  const sound = await win.webContents.executeJavaScript(`(async () => { ${seen}
+    const out = {};
+    await take(${JSON.stringify(song)});
+    out.icon = document.querySelector('#start .k-file-icon') ? document.querySelector('#start .k-file-icon').innerHTML : '';
+    out.facts = document.querySelector('#start .k-file-facts').textContent;
+    out.name = document.querySelector('#start .k-file-name').textContent;
+    const h = document.getElementById('family-hint');
+    out.hint = seen(h);
+    const custom = document.getElementById('custom');
+    custom.value = '0.3';
+    custom.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('go').click();
+    for (let i = 0; i < 300 && runState() !== 'done' && runState() !== 'failed'; i++) await new Promise((r) => setTimeout(r, 100));
+    out.state = runState();
+    out.title = (document.querySelector('#run .k-run-done-title') || {}).textContent || document.querySelector('#run').textContent;
+    out.detail = (document.querySelector('#run .k-run-done-detail') || {}).textContent || '';
+    out.where = (document.querySelector('#run .k-run-done-where') || {}).textContent || '';
+    out.reveal = seen(document.getElementById('reveal'));
+    again();
+    return out;
+  })()`);
+  if (!/^\d+(\.\d)? (KB|MB) · 0:10$/.test(sound.facts) || sound.name !== 'song.wav') problems.push('a sound file row should show its size and length, saw: ' + sound.name + ' / ' + sound.facts);
+  if (/NaN|undefined|null|x0|fps/.test(sound.facts + sound.detail)) problems.push('a sound file showed a frame or a broken number: ' + sound.facts + ' / ' + sound.detail);
+  if (sound.hint) problems.push('a sound file came in with a family hint');
+  if (sound.state !== 'done' || !/^Done\. .* to .*, \d+% smaller\.$/.test(sound.title)) problems.push('a sound file should reach done: ' + JSON.stringify(sound));
+  if (!/^0:10 · \d+k audio$/.test(sound.detail)) problems.push('the done card should give the length and the bitrate: ' + sound.detail);
+  if (!/^Saved as song-fits\.m4a, next to the original in /.test(sound.where) || !sound.reveal) problems.push('the done card should name song-fits.m4a: ' + sound.where);
+  if (!fs.existsSync(path.join(soundDir, 'song-fits.m4a'))) problems.push('no song-fits.m4a was written');
+  console.log(`${sound.state === 'done' && /^0:10 · \d+k audio$/.test(sound.detail) ? 'ok' : 'not ok'} - a sound file comes in with its length, is fitted to an m4a, and reaches done`);
+  tidy(soundDir);
+
   // The Done card says where the output went, since there is no Save window.
   const where = await win.webContents.executeJavaScript(`[
     whereText('C:\\\\Users\\\\pnd\\\\Documents\\\\Desk\\\\long-fits.mp4'),
@@ -496,6 +620,135 @@ app.whenReady().then(async () => {
     'Saved as clip-fits.mp4, next to the original in /media/me/Movies',
   ];
   where.forEach((w, i) => { if (w !== expected[i]) problems.push(`Done card location: expected "${expected[i]}", saw "${w}"`); });
+
+  // The language, picked through the footer. A page's own reload is a
+  // navigation, which a window that cancels every will-navigate refuses, so
+  // the kit has main reload the window instead (the bridge's reloadWindow).
+  // The cancel is put on here the way a tool's main would, so this fails
+  // wherever the switch still depends on the page reloading itself.
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  const es = (() => { const w = {}; new Function('window', 'module', fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'strings.js'), 'utf8'))(w); return w.KitStrings; })().es;   // the built strings: every sentence the window says, the kit's shared ones too
+  const spanish = es['Drop videos, pictures, sound or a folder here'];
+
+  // Switching language keeps the person's work: the files, the target and a
+  // typed size, Save next to the originals, and a finished result with where
+  // it went, all put back in the new language, and the run counter carried on
+  // (main still holds the last run's results folder). A folder run first, then
+  // a single picture going the other way.
+  const exec = (js) => win.webContents.executeJavaScript(js);
+  const pick = async (code, back) => {
+    const clicked = await exec(`(() => { const b = document.getElementById('language'); if (!b) return 'no language button'; b.click(); const m = document.querySelector('.k-menu [data-value="${code}"]'); if (!m) return 'no menu item ${code}'; m.click(); return 'ok'; })()`);
+    if (clicked !== 'ok') throw new Error('picking ' + code + ': ' + clicked);
+    for (let i = 0; i < 80; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      const now = await exec(`document.documentElement.lang + '/' + document.getElementById('run').dataset.state + '/' + (typeof taken)`).catch(() => '');
+      // the page is in the new language; what was kept is put back a moment after
+      if (now.startsWith(code + '/') && now.endsWith('/object')) {
+        if (!back) { await new Promise((r) => setTimeout(r, 2500)); return; }
+        if (await exec(`document.getElementById('run').dataset.state === 'done'`)) return;
+      }
+    }
+  };
+  const look = () => exec(`(() => { const seen = (n) => !!n && !!n.offsetParent; return {
+    lang: document.documentElement.lang,
+    state: document.getElementById('run').dataset.state,
+    row: (document.querySelector('#start .k-file-name') || {}).textContent || '',
+    landed: seen(document.querySelector('#start .k-file')),
+    target: document.getElementById('target').value,
+    custom: document.getElementById('custom').value,
+    beside: document.getElementById('beside').checked,
+    runNo,
+    title: (document.querySelector('#run .k-run-done-title') || {}).textContent || '',
+    where: (document.querySelector('#run .k-run-done-where') || {}).textContent || '',
+    reveal: seen(document.getElementById('reveal')) && document.getElementById('reveal').textContent,
+    rows: [...document.querySelectorAll('#run .k-run-queue li')].map((li) => [li.dataset.q, li.querySelector('.k-q-name').textContent, (li.querySelector('.k-q-note') || {}).textContent || '']),
+  }; })()`);
+  const finish = `for (let i = 0; i < 600 && document.getElementById('run').dataset.state !== 'done'; i++) await new Promise((r) => setTimeout(r, 100));`;
+  const keepDir = fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-window-'));
+  const keepFolder = path.join(keepDir, 'Keep me');
+  fs.mkdirSync(keepFolder);
+  for (const n of ['a.png', 'b.png']) execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1600x1200', '-frames:v', '1', path.join(keepFolder, n)]);
+  const keepPic = path.join(keepDir, 'one.png');
+  execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1600x1200', '-frames:v', '1', keepPic]);
+  try {
+    await exec(`window.localStorage.clear()`);
+    // A folder, a target other than the first, a typed size, Save next to the
+    // originals, run to the end.
+    await exec(`(async () => {
+      await intake([${JSON.stringify(keepFolder)}]);
+      const select = document.getElementById('target');
+      select.value = TARGETS[2].id;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      const custom = document.getElementById('custom');
+      custom.value = '0.08';
+      custom.dispatchEvent(new Event('input', { bubbles: true }));
+      const box = document.getElementById('beside');
+      box.checked = true;
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('go').click();
+      ${finish}
+    })()`);
+    const before = await look();
+    const targetId = before.target;
+    await pick('es', true);
+    const afterEs = await look();
+    const done = es['Done. {results}.'].split('{results}')[0];
+    if (before.state !== 'done' || before.runNo < 1 || before.rows.length !== 2) problems.push('language switch setup (folder): ' + JSON.stringify(before));
+    if (afterEs.lang !== 'es') problems.push('the folder switch did not land in Spanish: ' + afterEs.lang);
+    if (!afterEs.landed || afterEs.row !== 'Keep me') problems.push('after a language switch the folder is not in the file row: ' + JSON.stringify(afterEs.row));
+    if (afterEs.target !== targetId || afterEs.custom !== '0.08' || !afterEs.beside) problems.push('after a language switch the target, typed size or Save next to the originals is lost: ' + JSON.stringify([afterEs.target, afterEs.custom, afterEs.beside]));
+    if (afterEs.state !== 'done' || !afterEs.title.startsWith(done) || afterEs.where !== es['Saved next to each original'] || afterEs.reveal !== es['Show me the file']) problems.push('after a language switch the result card is not back in Spanish: ' + JSON.stringify([afterEs.state, afterEs.title, afterEs.where, afterEs.reveal]));
+    if (afterEs.rows.length !== 2 || afterEs.rows.some((r) => r[0] !== 'done' || !r[2])) problems.push('after a language switch the queue is not back: ' + JSON.stringify(afterEs.rows));
+    if (afterEs.runNo !== before.runNo) problems.push(`the run counter restarted across the switch: ${before.runNo} then ${afterEs.runNo}`);
+
+    // One picture the other way, to English; a file that has gone is left out.
+    await exec(`(async () => {
+      document.getElementById('again').click();
+      await intake([${JSON.stringify(keepPic)}]);
+      const custom = document.getElementById('custom');
+      custom.value = '0.08';
+      custom.dispatchEvent(new Event('input', { bubbles: true }));
+      document.getElementById('go').click();
+      ${finish}
+    })()`);
+    const one = await look();
+    await pick('en', true);
+    const oneEn = await look();
+    if (one.state !== 'done') problems.push('language switch setup (picture): ' + JSON.stringify(one));
+    if (oneEn.lang !== 'en' || !oneEn.landed || oneEn.row !== 'one.png' || oneEn.custom !== '0.08') problems.push('after a language switch the picture or its size is lost: ' + JSON.stringify([oneEn.lang, oneEn.row, oneEn.custom]));
+    if (oneEn.state !== 'done' || !/^Done\. /.test(oneEn.title) || !/^Saved as one-fits\.jpg, next to the original in /.test(oneEn.where) || oneEn.reveal !== 'Show me the file') problems.push('after a language switch the picture result is not back: ' + JSON.stringify([oneEn.state, oneEn.title, oneEn.where, oneEn.reveal]));
+    // Show me the file still works: the path is the one main reported.
+    const shownPath = await exec(`made`);
+    if (!shownPath || !/one-fits\.jpg$/.test(shownPath) || !fs.existsSync(shownPath)) problems.push('after a language switch Show me the file has no file to show: ' + shownPath);
+
+    // Gone since: the picture is deleted, then the switch; the start screen.
+    fs.rmSync(keepPic);
+    await pick('es');
+    const gone = await look();
+    if (gone.landed || gone.state !== 'idle') problems.push('a file that has gone should leave the start screen after a switch: ' + JSON.stringify([gone.landed, gone.state]));
+  } catch (err) {
+    problems.push('language switch keeps the work: ' + (err && err.stack || err));
+  } finally {
+    await exec(`window.localStorage.clear()`).catch(() => {});
+    tidy(keepDir);
+  }
+  try {
+    await win.webContents.executeJavaScript(`window.localStorage.clear()`);
+    await win.webContents.executeJavaScript(`document.getElementById('language').click()`);
+    await win.webContents.executeJavaScript(`document.querySelector('.k-menu [data-value="es"]').click()`);
+    let said = null;
+    for (let i = 0; i < 50 && said !== spanish; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      said = await win.webContents.executeJavaScript(`(document.querySelector('#start .k-zone-say') || {}).textContent`).catch(() => null);
+    }
+    if (said !== spanish) problems.push('picking Español in the footer did not change the window: it still says ' + JSON.stringify(said));
+    const lang = await win.webContents.executeJavaScript(`document.documentElement.lang`).catch(() => null);
+    if (lang !== 'es') problems.push('the page language after the switch is ' + lang);
+  } catch (err) {
+    problems.push('language switch: ' + (err && err.stack || err));
+  } finally {
+    await win.webContents.executeJavaScript(`window.localStorage.clear()`).catch(() => {});
+  }
 
   if (shot) {
     fs.writeFileSync(shot, (await win.webContents.capturePage()).toPNG());

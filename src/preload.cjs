@@ -32,4 +32,15 @@ contextBridge.exposeInMainWorld('fits', {
   // through webUtils now, which only exists on this side of the bridge.
   pathFor: (file) => webUtils.getPathForFile(file),
   onProgress: (fn) => ipcRenderer.on('progress', (_e, p) => fn(p)),
+  // The window's language (the kit's, kit/lang.cjs): telling main which one
+  // the page is in, so its messages follow, and opening the tool's own issue
+  // page for a wrong translation. Neither takes a URL: main builds the one
+  // address it opens.
+  language: (code) => ipcRenderer.invoke('kit:language', code),
+  translationMistake: (code) => ipcRenderer.invoke('kit:translation-mistake', code),
+  // Main reloads the window when a language is picked: a page's own reload
+  // is a navigation, which a window that cancels navigation would refuse.
+  reloadWindow: () => ipcRenderer.invoke('kit:reload'),
+  // A sibling tool's page, by its id only: main opens ponderdev.com/<id> for a family id, nothing else.
+  openSibling: (id) => ipcRenderer.invoke('kit:open-sibling', id),
 });

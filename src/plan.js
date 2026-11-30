@@ -30,30 +30,70 @@ const MB = 1000 * 1000;
 // happens rather than the number on the tin.
 const BASE64 = 1.37;
 
-const TARGETS = [
-  { id: 'discord', group: 'Discord', label: 'Discord, free account', mb: 10,
-    note: 'The usual one. A boosted server raises it for everyone in that server.' },
-  { id: 'discord-basic', group: 'Discord', label: 'Discord Nitro Basic', mb: 50 },
-  { id: 'discord-boost3', group: 'Discord', label: 'Discord, level 3 boosted server', mb: 100,
-    note: 'Server boosts count even if you have no Nitro yourself.' },
-  { id: 'discord-nitro', group: 'Discord', label: 'Discord Nitro', mb: 500 },
+/*
+ * The sentences this file and the engine say to a person go through
+ * planWords.t and planWords.tn, so the window can have them in its language.
+ * Until someone hands over other words they are the English, filled in
+ * exactly as a template string would be, which is what the command line
+ * prints: it stays English on purpose (its output is read by scripts and
+ * assistants), so it never calls useWords and its output does not change by a
+ * byte. The main side calls plan.useWords(words) with its kit language, so
+ * what it sends the window is translated.
+ */
+const englishFill = (text, vars) => String(text).replace(/\{(\w+)\}/g, (m, k) => (vars && Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
+const english = {
+  t: (source, vars) => englishFill(source, vars),   // strings: passes on
+  tn: (n, one, other, vars = {}) => englishFill(n === 1 ? one : other, Object.assign({ n: String(n) }, vars)),
+};
+let planWords = english;
 
-  { id: 'gmail', group: 'Email', label: 'Gmail', limitMb: 25, encoded: true },
-  { id: 'outlook', group: 'Email', label: 'Outlook and Microsoft 365', limitMb: 20, encoded: true },
+/** Hand over the words to say things in: { t, tn }, as kit/lang.cjs gives them. */
+function useWords(w) {
+  planWords = w && typeof w.t === 'function' && typeof w.tn === 'function' ? { t: w.t, tn: w.tn } : english;
+  return planWords;
+}
 
-  { id: 'whatsapp', group: 'Messaging', label: 'WhatsApp video', mb: 16,
-    note: 'Sending it as a document instead allows up to 2GB.' },
-  { id: 'signal', group: 'Messaging', label: 'Signal', mb: 100 },
-  { id: 'imessage', group: 'Messaging', label: 'iMessage', mb: 100 },
-  { id: 'slack', group: 'Messaging', label: 'Slack', mb: 1000 },
-  { id: 'telegram', group: 'Messaging', label: 'Telegram', mb: 2000 },
-].map((t) => ({
-  ...t,
-  bytes: t.encoded ? Math.floor((t.limitMb * MB) / BASE64) : t.mb * MB,
-  note: t.note || (t.encoded
-    ? `${t.limitMb}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.`
-    : ''),
-}));
+/** The words in use now, for the engine, which says things through the same hook. */
+function words() {
+  return planWords;
+}
+
+// The list, said in the words given: TARGETS below is it in English, for the
+// command line; targets() is it in the words handed over, for the window.
+// Brand names (Gmail, Signal, Discord Nitro) are not sentences, so they stay.
+function targetList(w) {
+  return [
+    { id: 'discord', group: 'Discord', label: w.t('Discord, free account'), mb: 10,
+      note: w.t('The usual one. A boosted server raises it for everyone in that server.') },
+    { id: 'discord-basic', group: 'Discord', label: 'Discord Nitro Basic', mb: 50 },
+    { id: 'discord-boost3', group: 'Discord', label: w.t('Discord, level 3 boosted server'), mb: 100,
+      note: w.t('Server boosts count even if you have no Nitro yourself.') },
+    { id: 'discord-nitro', group: 'Discord', label: 'Discord Nitro', mb: 500 },
+
+    { id: 'gmail', group: w.t('Email'), label: 'Gmail', limitMb: 25, encoded: true },
+    { id: 'outlook', group: w.t('Email'), label: w.t('Outlook and Microsoft 365'), limitMb: 20, encoded: true },
+
+    { id: 'whatsapp', group: w.t('Messaging'), label: w.t('WhatsApp video'), mb: 16,
+      note: w.t('Sending it as a document instead allows up to 2GB.') },
+    { id: 'signal', group: w.t('Messaging'), label: 'Signal', mb: 100 },
+    { id: 'imessage', group: w.t('Messaging'), label: 'iMessage', mb: 100 },
+    { id: 'slack', group: w.t('Messaging'), label: 'Slack', mb: 1000 },
+    { id: 'telegram', group: w.t('Messaging'), label: 'Telegram', mb: 2000 },
+  ].map((t) => ({
+    ...t,
+    bytes: t.encoded ? Math.floor((t.limitMb * MB) / BASE64) : t.mb * MB,
+    note: t.note || (t.encoded
+      ? w.t('{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.', { limit: t.limitMb })
+      : ''),
+  }));
+}
+
+const TARGETS = targetList(english);
+
+/** The targets in the words handed over (the window's language). */
+function targets() {
+  return targetList(planWords);
+}
 
 // mp4 spends a couple of percent on headers, indexes and muxing that the
 // bitrate maths cannot see, and x264 does not hit a requested bitrate exactly.
@@ -155,8 +195,8 @@ function pickFrame(videoKbps, srcW, srcH, srcFps) {
  * second pass can aim lower without starting the reasoning again.
  */
 function planVideo({ durationSec, targetBytes, hasAudio = true, width, height, fps = 30, correction = 1 }) {
-  if (!(durationSec > 0)) throw new Error('Cannot plan an encode without a duration');
-  if (!(targetBytes > 0)) throw new Error('Cannot plan an encode without a target size');
+  if (!(durationSec > 0)) throw new Error(planWords.t('Cannot plan an encode without a duration'));
+  if (!(targetBytes > 0)) throw new Error(planWords.t('Cannot plan an encode without a target size'));
 
   const budgetBytes = targetBytes * HEADROOM * correction;
   const totalKbps = (budgetBytes * 8) / durationSec / 1000;
@@ -183,6 +223,47 @@ function planVideo({ durationSec, targetBytes, hasAudio = true, width, height, f
     audioKbps: audio.kbps,
     audioChannels: audio.channels,
     ...frame,
+    hopeless: false,
+  };
+}
+
+/*
+ * Sound on its own: a song, a voice memo, a recording. The same budget as a
+ * video's, all of it spent on one AAC track.
+ *
+ * The container (the m4a's headers and index) weighs a few KB that the
+ * bitrate maths cannot see, so it is taken off the budget first. Never above
+ * the source's own bitrate (more would only make a bigger file of the same
+ * sound) and never above 192kbps, past which nobody hears the difference.
+ * Stereo from 64kbps; under that one clean channel beats two muddy ones, but
+ * only a source that has two to begin with is made mono.
+ */
+const AUDIO_CONTAINER_BYTES = 4000;
+const AUDIO_MAX_KBPS = 192;
+const AUDIO_STEREO_FROM = 64;
+// Under this AAC is not worth encoding, the same floor audioFor uses.
+const AUDIO_FLOOR_KBPS = 16;
+
+function planAudio({ durationSec, targetBytes, channels = 2, sourceKbps = 0, correction = 1 }) {
+  if (!(durationSec > 0)) throw new Error(planWords.t('Cannot plan an encode without a duration'));
+  if (!(targetBytes > 0)) throw new Error(planWords.t('Cannot plan an encode without a target size'));
+
+  const budgetBytes = Math.max(0, targetBytes * HEADROOM * correction - AUDIO_CONTAINER_BYTES);
+  const budgetKbps = Math.floor((budgetBytes * 8) / durationSec / 1000);
+
+  // Too long for the target at any quality worth producing: the same answer
+  // planVideo gives at its floor, so the window and the command line say the
+  // same thing about it.
+  if (budgetKbps < AUDIO_FLOOR_KBPS) {
+    return { sound: true, kbps: AUDIO_FLOOR_KBPS, channels: 1, rough: true, hopeless: true };
+  }
+
+  const cap = sourceKbps > 0 ? Math.min(AUDIO_MAX_KBPS, Math.floor(sourceKbps)) : AUDIO_MAX_KBPS;
+  const kbps = Math.max(AUDIO_FLOOR_KBPS, Math.min(budgetKbps, cap));
+  return {
+    sound: true,
+    kbps,
+    channels: channels >= 2 && kbps >= AUDIO_STEREO_FROM ? 2 : 1,
     hopeless: false,
   };
 }
@@ -235,9 +316,23 @@ function isDeviceName(outPath) {
 // window and on the command line. Empty when the picture will be fine.
 function lengthNote(p, size) {
   if (!p) return '';
-  const forSize = size ? `for ${size}` : 'for that size';
-  if (p.hopeless) return `This is too long ${forSize}: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.`;
-  if (p.rough) return `This is long ${forSize}, so the picture will be softer than the original.`;
+  if (p.sound) {
+    if (!p.hopeless) return '';
+    return size
+      ? planWords.t('This is too long for {size}: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.', { size })
+      : planWords.t('This is too long for that size: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.');
+  }
+  // Whole sentences, with and without the size, so each reads right in any language.
+  if (p.hopeless) {
+    return size
+      ? planWords.t('This is too long for {size}: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.', { size })
+      : planWords.t('This is too long for that size: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.');
+  }
+  if (p.rough) {
+    return size
+      ? planWords.t('This is long for {size}, so the picture will be softer than the original.', { size })
+      : planWords.t('This is long for that size, so the picture will be softer than the original.');
+  }
   return '';
 }
 
@@ -246,9 +341,13 @@ module.exports = {
   lengthNote,
   BASE64,
   TARGETS,
+  targets,
+  useWords,
+  words,
   HEADROOM,
   planVideo,
   planImage,
+  planAudio,
   correctionFor,
   scaleToShortEdge,
   audioFor,

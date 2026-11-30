@@ -2,11 +2,28 @@
 
 /* The window. Holds no logic worth testing: the decisions live in plan.js.
    The start screen, the file row, the run part and the footer come from the
-   kit (kit/kit.js); this file fills them with Just Fits' own words. */
+   kit (kit/kit.js); this file fills them with Just Fits' own words.
+
+   Every word it shows goes through the kit's language (Kit.t and Kit.tn, the
+   English sentence as the key), and what it hands the kit's parts is already
+   translated: the kit does not translate what it is given. What main sends
+   (the targets, a probe's reason, the progress stage, a length note) comes
+   translated from main, which has the same language. ffmpeg's own lines are
+   shown as ffmpeg wrote them. Sizes (10 MB, 1.5 GB), a frame size (1280x720)
+   and a frame rate (30fps) are left as they are. */
 
 const MB = 1000 * 1000;
 
 const el = (id) => document.getElementById(id);
+
+// The language first, before anything shows a word: main is told it, so what
+// it sends the window is in it too.
+Kit.languages({ tell: window.fits.language, mistake: window.fits.translationMistake, busy: () => busy, reload: window.fits.reloadWindow, keep: () => keepForSwitch() });
+const { t, tn } = Kit;
+
+// A whole percent, written the way the window's language writes one ("50 %"
+// in French, "50%" in English).
+const percent = (fraction) => Kit.num(Math.round(fraction * 100) / 100, { style: 'percent' });
 
 // The strip at the top is room for the Mac's traffic lights, which sit over the
 // page. Windows and Linux have a native title bar of their own, so there it
@@ -20,7 +37,13 @@ let runNo = 0;          // each press of Compress on a batch, so main picks a fo
 
 // A folder's results go into a new folder beside it ("Holiday (fitted)")
 // unless Save next to the originals instead is ticked (decided 2026-11-20).
-const settings = Kit.store('justfits', { beside: false });
+const settings = Kit.store('justfits', { beside: false, carry: {} });
+
+// What is on screen, as plain data: the paths that came in, the last result
+// card drawn (shown), and the paths as they were taken (taken). Kept across a
+// language switch (see the end of this file), where the page is rebuilt.
+let taken = null;
+let shown = null;
 
 function human(bytes) {
   if (bytes >= 1000 * MB) return trim(bytes / 1000 / MB) + ' GB';
@@ -56,13 +79,13 @@ async function chooseFolder() {
 const start = Kit.start(el('start'), {
   name: 'Just Fits',
   version: window.fits.version,
-  line: 'Makes a file small enough to send.',
+  line: t('Makes a file small enough to send.'),
   icon: 'video',
-  say: 'Drop videos, pictures or a folder here',
-  choose: 'Choose a file',
-  takes: 'A video or picture, or several, or a folder of them',
+  say: t('Drop videos, pictures, sound or a folder here'),
+  choose: t('Choose a file'),
+  takes: t('A video, picture or sound file, or several, or a folder of them'),
   onChoose: choose,
-  also: window.fits.folderButton ? { label: 'Choose a folder', onClick: chooseFolder, change: 'Change folder' } : null,
+  also: window.fits.folderButton ? { label: t('Choose a folder'), onClick: chooseFolder, change: t('Change folder') } : null,
   // Copy skill puts the app's own SKILL.md on the clipboard; What's this?
   // says what a skill is, with How it works opening the page through main.
   skill: {
@@ -89,7 +112,7 @@ run.buttons.again.id = 'again';
 run.buttons.retry.id = 'retry';
 
 const veil = Kit.veil({
-  say: 'Drop videos, pictures or a folder',
+  say: t('Drop videos, pictures, sound or a folder'),
   icon: 'video',
   // While a file is being fitted a drop is refused: no veil, and the pointer
   // shows it will not be taken, rather than a drop that does nothing.
@@ -108,16 +131,22 @@ Kit.footer(el('footer'), {
   onLicences: () => window.fits.openLicences(),
 });
 
+// A sibling tool for what Just Fits does not do: Just Zip for files
+// it cannot shrink, Just JPEG for a HEIC picture. One line, never in the way.
+const familyHint = Kit.hint(el('family-hint'), { open: (id) => window.fits.openSibling(id) });
+const MEDIA = ['video', 'picture', 'heic', 'audio'];
+const notMedia = (name) => !MEDIA.includes(Kit.kindOf(name));
+
 const runState = () => el('run').dataset.state;
 
 // The estimate above the main button is for before a run; once the button is
 // pressed the run part says what is happening instead.
 function note() {
-  el('aim').textContent = runState() === 'idle' ? `Aiming for ${human(targetBytes)}` : '';
+  el('aim').textContent = runState() === 'idle' ? t('Aiming for {size}', { size: human(targetBytes) }) : '';
 }
 
 function veilSay() {
-  veil.say(batch ? 'Drop to use these instead' : chosen ? 'Drop to use this file instead' : 'Drop videos, pictures or a folder');
+  veil.say(batch ? t('Drop to use these instead') : chosen ? t('Drop to use this file instead') : t('Drop videos, pictures, sound or a folder'));
 }
 
 /* --- target picking ----------------------------------------------------- */
@@ -127,18 +156,22 @@ let TARGETS = [];
 async function drawTargets() {
   TARGETS = await window.fits.targets();
   const select = el('target');
-  let html = '';
+  // Built as elements rather than HTML: the labels come in the window's
+  // language, and a translation may hold a character HTML would read.
+  select.replaceChildren();
   let group = null;
-  for (const t of TARGETS) {
-    if (t.group !== group) {
-      if (group !== null) html += '</optgroup>';
-      group = t.group;
-      html += `<optgroup label="${group}">`;
+  for (const target of TARGETS) {
+    if (!group || group.label !== target.group) {
+      group = document.createElement('optgroup');
+      group.label = target.group;
+      select.append(group);
     }
-    const size = t.bytes >= 1000 * MB ? `${t.bytes / 1000 / MB}GB` : `${Math.round(t.bytes / MB)}MB`;
-    html += `<option value="${t.id}">${t.label} &middot; ${size}</option>`;
+    const size = target.bytes >= 1000 * MB ? `${target.bytes / 1000 / MB}GB` : `${Math.round(target.bytes / MB)}MB`;
+    const option = document.createElement('option');
+    option.value = target.id;
+    option.textContent = `${target.label} \u00b7 ${size}`;
+    group.append(option);
   }
-  select.innerHTML = html + '</optgroup>';
   select.value = TARGETS[0].id;
   useTarget(TARGETS[0]);
 }
@@ -149,18 +182,18 @@ function dropDone() {
   if (!busy && (runState() === 'done' || runState() === 'failed')) run.reset();
 }
 
-function useTarget(t) {
+function useTarget(target) {
   dropDone();
-  targetBytes = t.bytes;
-  el('why').textContent = t.note || '';
+  targetBytes = target.bytes;
+  el('why').textContent = target.note || '';
   note();
 }
 
 el('target').addEventListener('change', (e) => {
-  const t = TARGETS.find((x) => x.id === e.target.value);
-  if (!t || busy) return;
+  const target = TARGETS.find((x) => x.id === e.target.value);
+  if (!target || busy) return;
   el('custom').value = '';
-  useTarget(t);
+  useTarget(target);
 });
 
 el('custom').addEventListener('input', (e) => {
@@ -168,8 +201,8 @@ el('custom').addEventListener('input', (e) => {
   if (!(mb > 0)) {
     // Cleared or nonsense: fall back to what the dropdown shows, rather than
     // quietly keeping the last custom size while the dropdown says otherwise.
-    const t = TARGETS.find((x) => x.id === el('target').value);
-    if (t) useTarget(t);
+    const target = TARGETS.find((x) => x.id === el('target').value);
+    if (target) useTarget(target);
     return;
   }
   dropDone();
@@ -189,6 +222,7 @@ async function intake(paths) {
   // says so in its own words.
   if (!paths.length) return take('');
   const g = await window.fits.gather(paths);
+  taken = paths;
   if (g.single) return take(paths[0]);
   return takeMany(paths, g);
 }
@@ -196,6 +230,7 @@ async function intake(paths) {
 async function take(filePath) {
   if (busy) return;
   start.error('');
+  familyHint.clear();
   run.reset();
   made = null;
   batch = null;
@@ -205,29 +240,37 @@ async function take(filePath) {
   // file on disk) would otherwise surface ffprobe's ": No such file" with no name.
   const r = filePath
     ? await window.fits.probe(filePath)
-    : { ok: false, message: 'Could not tell where that file is. Try "Choose a file" instead.' };
+    : { ok: false, message: t('Could not tell where that file is. Try "Choose a file" instead.') };
   if (!r.ok) {
     chosen = null;
+    taken = null;
     // Back to the start, so the previous file's name is not left beside an
     // error about another; the reason goes under the drop zone.
     start.reset();
     note();
     veilSay();
     start.error(r.message);
+    // Read but not a video or picture (a PDF, a document, anything else): Just
+    // Zip sends it as it is. Not for a file that is gone or cannot be opened.
+    if (r.code === 'unreadable' && notMedia(filePath)) {
+      familyHint.show('justzip', t('Just Fits shrinks videos, pictures and sound. To send this as it is, Just Zip packs it into one file.'));
+    }
     el('start').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     return;
   }
 
   chosen = { path: filePath, info: r.info };
+  // A HEIC fits like any picture; this only says Just JPEG is there for one.
+  if (Kit.kindOf(filePath) === 'heic') familyHint.show('justjpeg', t('Need it as a JPEG instead?'));
   start.landed({
     name: filePath.split(/[\\/]/).pop(),
-    icon: r.info.kind === 'image' ? 'photo' : 'video',
+    icon: r.info.kind === 'image' ? 'photo' : r.info.kind === 'audio' ? 'audio' : 'video',
     facts: [
       human(r.info.bytes),
       r.info.width && `${r.info.width}x${r.info.height}`,
-      r.info.kind === 'video' && r.info.durationSec && clock(r.info.durationSec),
+      (r.info.kind === 'video' || r.info.kind === 'audio') && r.info.durationSec && clock(r.info.durationSec),
       r.info.kind === 'video' && `${Math.round(r.info.fps)}fps`,
-      r.info.kind === 'video' && (r.info.hasAudio ? 'with sound' : 'silent'),
+      r.info.kind === 'video' && (r.info.hasAudio ? t('with sound') : t('silent')),
     ].filter(Boolean).join(' · '),
   });
   el('go').disabled = false;
@@ -240,40 +283,54 @@ async function take(filePath) {
 async function takeMany(paths, g) {
   if (busy) return;
   start.error('');
+  familyHint.clear();
   run.reset();
   made = null;
   chosen = null;
   batch = null;
   whereField(null);
-  const label = paths.length === 1 && g.folders === 1 ? paths[0].replace(/[\\/]+$/, '').split(/[\\/]/).pop() : `${g.files.length} files`;
+  const label = paths.length === 1 && g.folders === 1 ? paths[0].replace(/[\\/]+$/, '').split(/[\\/]/).pop() : tn(g.files.length, '{n} file', '{n} files');
+  // Some of them are not videos or pictures (in a folder, or named): the media
+  // ones are fitted as ever, and Just Zip sends the lot as one file.
+  const zipHint = () => familyHint.show('justzip', t('To send them as one file, try Just Zip.'));
   if (!g.files.length) {
+    taken = null;
     start.reset();
     note();
     veilSay();
-    start.error(g.missing.length ? `Could not find ${g.missing[0].split(/[\\/]/).pop()}. It may have been moved or deleted.` : `There are no videos or pictures in ${label}.`);
+    start.error(g.missing.length
+      ? t('Could not find {name}. It may have been moved or deleted.', { name: g.missing[0].split(/[\\/]/).pop() })
+      : t('There are no videos or pictures in {name}.', { name: label }));
+    if (g.others) zipHint();
     return;
   }
 
   // A few at a time: a folder of hundreds should not wait on each in turn.
-  const items = g.files.map((f) => ({ path: f.path, name: f.name, bytes: f.bytes, from: f.from, info: null, message: '' }));
+  const items = g.files.map((f) => ({ path: f.path, name: f.name, bytes: f.bytes, from: f.from, info: null, message: '', code: '' }));
   for (let i = 0; i < items.length; i += 4) {
     await Promise.all(items.slice(i, i + 4).map(async (it) => {
       const r = await window.fits.probe(it.path);
-      if (r.ok) it.info = r.info; else it.message = r.message;
+      if (r.ok) it.info = r.info; else { it.message = r.message; it.code = r.code || ''; }
     }));
   }
   if (busy) return;
 
   const videos = items.filter((it) => it.info && it.info.kind === 'video').length;
   const pictures = items.filter((it) => it.info && it.info.kind === 'image').length;
-  const unreadable = items.length - videos - pictures;
-  const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const kinds = [videos && count(videos, 'video', 'videos'), pictures && count(pictures, 'picture', 'pictures'), unreadable && `${unreadable} it cannot read`].filter(Boolean);
+  const sounds = items.filter((it) => it.info && it.info.kind === 'audio').length;
+  const unreadable = items.length - videos - pictures - sounds;
+  const kinds = [
+    videos && tn(videos, '{n} video', '{n} videos'),
+    pictures && tn(pictures, '{n} picture', '{n} pictures'),
+    sounds && tn(sounds, '{n} sound file', '{n} sound files'),
+    unreadable && tn(unreadable, '{n} it cannot read', '{n} it cannot read'),
+  ].filter(Boolean);
   batch = { label, items };
+  if (g.others || items.some((it) => notMedia(it.name))) zipHint();
   whereField(items.find((it) => it.from));
   start.landed({
     name: label,
-    icon: g.folders ? 'folder' : videos ? 'video' : 'photos',
+    icon: g.folders ? 'folder' : videos ? 'video' : sounds && !pictures ? 'audio' : 'photos',
     facts: `${kinds.join(', ')} · ${human(items.reduce((n, it) => n + it.bytes, 0))}`,
   });
   el('go').disabled = false;
@@ -289,8 +346,9 @@ function whereField(fromFolder) {
   const name = fromFolder.from.replace(/[\\/]+$/, '').split(/[\\/]/).pop();
   el('beside').checked = settings.get('beside');
   el('where-hint').textContent = el('beside').checked
-    ? 'Each one is saved beside its original, as name-fits.'
-    : `Otherwise they go in a new folder beside it, ${name} (fitted), and the folder itself is left as it is.`;
+    ? t('Each one is saved beside its original, as name-fits.')
+    // The results folder's real name on disk, which is always "(fitted)".
+    : t('Otherwise they go in a new folder beside it, {folder}, and the folder itself is left as it is.', { folder: `${name} (fitted)` });
 }
 el('beside').addEventListener('change', () => {
   settings.set('beside', el('beside').checked);
@@ -300,8 +358,10 @@ el('beside').addEventListener('change', () => {
 // Start again: back to the drop zone, with the target left as it was.
 function again() {
   if (busy) return;
+  familyHint.clear();
   chosen = null;
   batch = null;
+  taken = null;
   whereField(null);
   made = null;
   start.error('');
@@ -329,7 +389,7 @@ function whereText(file) {
   const name = file.slice(cut + 1);
   // A file at the top of a drive or the root keeps its separator: C:\ and /.
   const folder = cut > 0 && !/:$/.test(file.slice(0, cut)) ? file.slice(0, cut) : file.slice(0, cut + 1);
-  return folder ? `Saved as ${name}, next to the original in ${folder}` : `Saved as ${name}`;
+  return folder ? t('Saved as {name}, next to the original in {folder}', { name, folder }) : t('Saved as {name}', { name });
 }
 
 // The time left, from how fast this attempt has gone so far. Each attempt
@@ -341,21 +401,25 @@ function timeLeft(p) {
   const done = p.progress - pace.from;
   const spent = (now - pace.at) / 1000;
   if (spent < 2 || done < 0.02) return '';
-  const s = Math.max(1, Math.round(spent / done * (1 - p.progress)));
-  if (s < 60) return `About ${s} second${s === 1 ? '' : 's'} left`;
-  const m = Math.round(s / 60);
-  return `About ${m} minute${m === 1 ? '' : 's'} left`;
+  return aboutLeft(spent / done * (1 - p.progress));
+}
+
+// "About 9 seconds left", whole, in the window's language.
+function aboutLeft(seconds) {
+  const s = Math.max(1, Math.round(seconds));
+  if (s < 60) return tn(s, 'About {n} second left', 'About {n} seconds left');
+  return tn(Math.round(s / 60), 'About {n} minute left', 'About {n} minutes left');
 }
 
 window.fits.onProgress((p) => {
   if (!busy) return;
   if (batch) return manyProgress(p);
-  const pct = Math.round(p.progress * 100);
   run.working({
-    what: p.stage + (p.attempt > 0 ? `, attempt ${p.attempt + 1}, aiming lower` : ''),
+    // The stage comes from main in the window's language.
+    what: p.attempt > 0 ? t('{stage}, attempt {n}, aiming lower', { stage: p.stage, n: p.attempt + 1 }) : p.stage,
     // Until ffmpeg says how far it is (a slow machine's first pass can take
     // a while to say anything, and a picture says nothing), the bar sweeps.
-    count: p.progress > 0 ? pct + '%' : '',
+    count: p.progress > 0 ? percent(p.progress) : '',
     fraction: p.progress,
     unknown: !(p.progress > 0),
     file: chosen ? chosen.path.split(/[\\/]/).pop() : '',
@@ -365,7 +429,7 @@ window.fits.onProgress((p) => {
 
 function finished({ title, detail = '', where = '', file = null, folder = false, over = false }) {
   made = file;
-  run.done({ title, detail, where, reveal: Boolean(file), revealLabel: folder ? 'Show me the folder' : 'Show me the file', tone: over ? 'over' : '' });
+  run.done({ title, detail, where, reveal: Boolean(file), revealLabel: folder ? t('Show me the folder') : t('Show me the file'), tone: over ? 'over' : '' });
   note();
   inView();
 }
@@ -374,10 +438,7 @@ async function compress() {
   if (!chosen || busy) return;
 
   if (chosen.info.bytes <= targetBytes) {
-    finished({
-      title: 'That already fits.',
-      detail: `${human(chosen.info.bytes)}, under the ${human(targetBytes)} limit. Nothing to do.`,
-    });
+    showSingle({ k: 'fits', size: chosen.info.bytes, limit: targetBytes });
     return;
   }
 
@@ -385,7 +446,7 @@ async function compress() {
   pace = null;
   el('go').disabled = true;
   veilSay();
-  run.working({ what: 'Working', unknown: true, file: chosen.path.split(/[\\/]/).pop() });
+  run.working({ what: t('Working'), unknown: true, file: chosen.path.split(/[\\/]/).pop() });
   note();
   inView();
 
@@ -396,37 +457,66 @@ async function compress() {
   veilSay();
 
   if (!r.ok) {
-    if (!r.cancelled) {
-      run.failed(r.message);
-      note();
-      inView();
-      return;
-    }
     // Cancelled: say so, or the window just goes back to how it was.
-    finished({ title: 'Stopped.', detail: 'Nothing was saved, and the original is untouched.' });
+    showSingle(r.cancelled ? { k: 'stopped' } : { k: 'failed', message: r.message });
     return;
   }
 
-  const saved = Math.round((1 - r.bytes / r.before) * 100);
-  const title = r.over
-    ? `Got it to ${human(r.bytes)}, still over the line.`
-    : `Done. ${human(r.before)} to ${human(r.bytes)}, ${saved}% smaller.`;
+  showSingle({
+    k: 'done',
+    before: r.before, bytes: r.bytes, over: Boolean(r.over), kind: r.kind, path: r.path, attempts: r.attempts, note: r.note || '', duration: r.durationSec || 0,
+    plan: r.plan ? { width: r.plan.width, height: r.plan.height, fps: r.plan.fps, videoKbps: r.plan.videoKbps, audioKbps: r.plan.audioKbps } : null,
+  });
+}
+
+// A single file's result card, drawn from plain data so it can be drawn again
+// in another language after a switch (what main said in its own words, the
+// length note and a failure's message, stays as it was).
+function showSingle(res) {
+  shown = { single: res };
+  if (res.k === 'fits') {
+    finished({
+      title: t('That already fits.'),
+      detail: t('{size}, under the {limit} limit. Nothing to do.', { size: human(res.size), limit: human(res.limit) }),
+    });
+    return;
+  }
+  if (res.k === 'failed') {
+    run.failed(res.message);
+    note();
+    inView();
+    return;
+  }
+  if (res.k === 'stopped') {
+    finished({ title: t('Stopped.'), detail: t('Nothing was saved, and the original is untouched.') });
+    return;
+  }
+
+  const saved = Math.round((1 - res.bytes / res.before) * 100);
+  const title = res.over
+    ? t('Got it to {size}, still over the line.', { size: human(res.bytes) })
+    : t('Done. {before} to {after}, {percent}% smaller.', { before: human(res.before), after: human(res.bytes), percent: saved });
 
   const bits = [];
-  if (r.plan && r.kind === 'video') {
-    bits.push(`${r.plan.width}x${r.plan.height}`);
-    bits.push(`${Math.round(r.plan.fps)}fps`);
-    bits.push(`${r.plan.videoKbps}k video`);
-    if (r.plan.audioKbps) bits.push(`${r.plan.audioKbps}k audio`);
+  if (res.plan && res.kind === 'video') {
+    bits.push(`${res.plan.width}x${res.plan.height}`);
+    bits.push(`${Math.round(res.plan.fps)}fps`);
+    bits.push(t('{kbps}k video', { kbps: res.plan.videoKbps }));
+    if (res.plan.audioKbps) bits.push(t('{kbps}k audio', { kbps: res.plan.audioKbps }));
   }
-  if (r.attempts > 1) bits.push(`${r.attempts} attempts`);
+  // Sound has no frame to describe: how long it is and what it was made at.
+  if (res.plan && res.kind === 'audio') {
+    if (res.duration) bits.push(clock(res.duration));
+    if (res.plan.audioKbps) bits.push(t('{kbps}k audio', { kbps: res.plan.audioKbps }));
+  }
+  if (res.attempts > 1) bits.push(tn(res.attempts, '{n} attempt', '{n} attempts'));
   // The plan knew when the target was too small for the length; say it here
   // too, so a soft picture is explained rather than a surprise. The sentence
   // is the command line's, from plan.lengthNote through main.
-  const rough = r.note || '';
+  const rough = res.note || '';
 
   // the facts stay a facts line; the plain-words warning leads the line under it
-  finished({ title, detail: bits.join(' · '), where: (rough ? rough + ' ' : '') + whereText(r.path), file: r.path, over: Boolean(r.over) });
+  finished({ title, detail: bits.join(' · '), where: (rough ? rough + ' ' : '') + whereText(res.path), file: res.path, over: res.over });
 }
 
 /* --- several files ------------------------------------------------------ */
@@ -445,8 +535,20 @@ function cancel() {
 
 let manyAt = null;      // where a batch run is: which file, since when
 
+// What the queue says beside a file, from what happened to it, so it can be
+// said again in another language after a switch.
+function noteOf(it) {
+  if (it.mark === 'part') return t('Stopped part way, nothing kept');
+  if (it.mark === 'unstarted') return t('Not started');
+  if (it.result === 'failed') return shortReason(it.message, it.code);
+  if (it.result === 'skipped') return it.copied ? t('Already small enough, copied in') : t('Already small enough');
+  if (it.result === 'over') return t('Could not get under {limit}, got to {size}', { limit: human(it.limit), size: human(it.after) });
+  if (it.result === 'fitted') return t('{before} to {after}', { before: human(it.before), after: human(it.after) });
+  return '';
+}
+
 function rows() {
-  return batch.items.map((it) => ({ name: it.name, state: it.state || 'waiting', note: it.note || '' }));
+  return batch.items.map((it) => ({ name: it.name, state: it.state || 'waiting', note: noteOf(it) }));
 }
 
 // The queue shows every file, so the one being fitted is kept in sight in it.
@@ -455,13 +557,6 @@ function showQueue() {
   const box = el('run').querySelector('.k-run-queue');
   const now = box && box.querySelector('li[data-q="working"]');
   if (now) box.scrollTop = Math.max(0, now.offsetTop - box.clientHeight / 2);
-}
-
-function inWords(seconds) {
-  const s = Math.max(1, Math.round(seconds));
-  if (s < 60) return `${s} second${s === 1 ? '' : 's'}`;
-  const m = Math.round(s / 60);
-  return `${m} minute${m === 1 ? '' : 's'}`;
 }
 
 function manyProgress(p) {
@@ -475,11 +570,13 @@ function manyProgress(p) {
   const before = items.slice(0, manyAt.index).reduce((t, it) => t + it.bytes, 0);
   const overall = Math.min(1, (before + items[manyAt.index].bytes * (p ? p.progress : 0)) / total);
   const spent = (Date.now() - manyAt.started) / 1000;
-  const left = spent > 3 && overall > 0.02 ? `About ${inWords(spent / overall * (1 - overall))} left` : '';
-  const retry = p && p.attempt > 0 ? `, attempt ${p.attempt + 1}` : '';
+  const left = spent > 3 && overall > 0.02 ? aboutLeft(spent / overall * (1 - overall)) : '';
+  const at = { at: manyAt.index + 1, total: n };
   run.working({
-    what: stopping ? 'Stopping' : `Fitting ${manyAt.index + 1} of ${n}${retry}`,
-    count: overall > 0 ? Math.round(overall * 100) + '%' : '',
+    what: stopping ? t('Stopping')
+      : p && p.attempt > 0 ? t('Fitting {at} of {total}, attempt {n}', { ...at, n: p.attempt + 1 })
+        : t('Fitting {at} of {total}', at),
+    count: overall > 0 ? percent(overall) : '',
     fraction: overall,
     unknown: !(overall > 0),
     file: batch.items[manyAt.index].name,
@@ -488,17 +585,18 @@ function manyProgress(p) {
 }
 
 // A short reason for the queue; the whole sentence is in the probe's message.
-function shortReason(message) {
-  if (/is not a video or picture/.test(message)) return 'Not a video or picture Just Fits can read';
-  if (/animated WebP/.test(message)) return 'An animated WebP, which it cannot shrink';
-  if (/Could not find/.test(message)) return 'It was moved or deleted';
-  return String(message || 'Failed').split('\n')[0];
+// Told by the probe's code, not its words, which are in the window's language.
+function shortReason(message, code) {
+  if (code === 'unreadable') return t('Not a video, picture or sound file Just Fits can read');
+  if (code === 'animated-webp') return t('An animated WebP, which it cannot shrink');
+  if (code === 'missing') return t('It was moved or deleted');
+  return String(message || t('Failed')).split('\n')[0];
 }
 
 async function compressMany() {
   if (!batch || busy) return;
   const items = batch.items;
-  for (const it of items) { it.state = 'waiting'; it.note = ''; it.out = null; it.folder = null; it.copied = false; it.result = null; }
+  for (const it of items) { it.state = 'waiting'; it.mark = ''; it.out = null; it.folder = null; it.copied = false; it.result = null; }
   const run1 = ++runNo;
   const beside = settings.get('beside');
 
@@ -527,28 +625,26 @@ async function compressMany() {
     if (!it.info) {
       it.result = 'failed';
       it.state = 'failed';
-      it.note = shortReason(it.message);
     } else if (it.info.bytes <= target && (beside || !it.from)) {
       it.result = 'skipped';
       it.state = 'done';
-      it.note = 'Already small enough';
     } else {
       const r = await window.fits.fit(it.path, target, { beside, run: run1 });
       if (r.cancelled) {
         // stopped part way: nothing of it was kept, and the queue says so
         it.state = 'waiting';
-        it.note = 'Stopped part way, nothing kept';
+        it.mark = 'part';
         stoppedAt = i;
         break;
       } else if (!r.ok) {
         it.result = 'failed';
         it.state = 'failed';
-        it.note = shortReason(r.message);
+        it.message = r.message || '';
+        it.code = r.code || '';
       } else if (r.copied) {
         // already small enough, copied into the results folder as it is
         it.result = 'skipped';
         it.state = 'done';
-        it.note = 'Already small enough, copied in';
         it.out = r.path;
         it.folder = r.folder;
         it.copied = true;
@@ -561,11 +657,10 @@ async function compressMany() {
         if (r.over) {
           it.result = 'over';
           it.state = 'failed';
-          it.note = `Could not get under ${human(target)}, got to ${human(r.bytes)}`;
+          it.limit = target;
         } else {
           it.result = 'fitted';
           it.state = 'done';
-          it.note = `${human(r.before)} to ${human(r.bytes)}`;
         }
       }
     }
@@ -575,7 +670,15 @@ async function compressMany() {
   busy = false;
   el('go').disabled = false;
   veilSay();
-  for (const it of items) if (it.state === 'waiting' && stoppedAt !== null && !it.note) it.note = 'Not started';
+  for (const it of items) if (it.state === 'waiting' && stoppedAt !== null && !it.mark) it.mark = 'unstarted';
+  showMany({ seconds, stoppedAt, target });
+}
+
+// A batch's result card and queue, from what happened to each file, so they
+// can be drawn again in another language after a switch.
+function showMany({ seconds, stoppedAt, target }) {
+  const items = batch.items;
+  shown = { many: { seconds, stoppedAt, target } };
   showQueue();
 
   const tally = (k) => items.filter((it) => it.result === k).length;
@@ -586,39 +689,51 @@ async function compressMany() {
   const tried = fitted + skipped + over + failed;
 
   if (stoppedAt === null && failed === items.length) {
-    run.failed(`None of the ${items.length} files could be fitted. The list says why for each.`);
+    run.failed(tn(items.length, 'The file could not be fitted. The list says why.', 'None of the {n} files could be fitted. The list says why for each.'));
     note();
     inView();
     return;
   }
 
+  // Each count is a whole phrase of its own; the list of them goes into the
+  // title as one slot.
   const parts = [];
-  if (fitted || (!skipped && !over && !failed)) parts.push(`${fitted} fitted`);
-  if (skipped) parts.push(`${skipped} already small enough`);
-  if (over) parts.push(`${over} could not get under ${human(target)}`);
-  if (failed) parts.push(`${failed} could not be read or fitted`);
+  if (fitted || (!skipped && !over && !failed)) parts.push(tn(fitted, '{n} fitted', '{n} fitted'));
+  if (skipped) parts.push(tn(skipped, '{n} already small enough', '{n} already small enough'));
+  if (over) parts.push(tn(over, '{n} could not get under {limit}', '{n} could not get under {limit}', { limit: human(target) }));
+  if (failed) parts.push(tn(failed, '{n} could not be read or fitted', '{n} could not be read or fitted'));
+  const results = parts.join(', ');
   let title;
-  if (stoppedAt !== null && !tried) title = `Stopped. None of the ${items.length} files were changed.`;
-  else if (stoppedAt !== null) title = `Stopped after ${tried} of ${items.length}. ${parts.join(', ')}.`;
-  else if (skipped === items.length) title = `All ${items.length} already fit under ${human(target)}.`;
-  else title = `Done. ${parts.join(', ')}.`;
+  if (stoppedAt !== null && !tried) title = tn(items.length, 'Stopped. The file was not changed.', 'Stopped. None of the {n} files were changed.');
+  else if (stoppedAt !== null) title = t('Stopped after {done} of {total}. {results}.', { done: tried, total: items.length, results });
+  else if (skipped === items.length) title = tn(items.length, 'It already fits under {limit}.', 'All {n} already fit under {limit}.', { limit: human(target) });
+  else title = t('Done. {results}.', { results });
   title = title.charAt(0).toUpperCase() + title.slice(1);
 
   const changed = items.filter((it) => it.out && !it.copied);
   const written = items.filter((it) => it.out);
   const before = changed.reduce((n, it) => n + it.before, 0);
   const after = changed.reduce((n, it) => n + it.after, 0);
-  const detail = changed.length ? `${human(before)} to ${human(after)} in ${inWords(seconds)}` : '';
+  const took = Math.max(1, Math.round(seconds));
+  const sizes = { before: human(before), after: human(after) };
+  const detail = !changed.length ? ''
+    : took < 60 ? tn(took, '{before} to {after} in {n} second', '{before} to {after} in {n} seconds', sizes)
+      : tn(Math.round(took / 60), '{before} to {after} in {n} minute', '{before} to {after} in {n} minutes', sizes);
   const folders = [...new Set(written.map((it) => it.folder).filter(Boolean))];
   const besideCount = written.filter((it) => !it.folder).length;
   const nameOf = (p) => p.split(/[\\/]/).pop();
-  const files = (n) => `${n} ${n === 1 ? 'file' : 'files'}`;
   let where = '';
-  if (folders.length === 1 && !besideCount) where = `Saved ${files(written.length)} in ${nameOf(folders[0])}`;
-  else if (folders.length > 1 && !besideCount) where = `Saved ${files(written.length)} in ${folders.length} new folders beside the originals`;
-  else if (folders.length) where = `Saved ${files(written.length - besideCount)} in ${folders.length === 1 ? nameOf(folders[0]) : `${folders.length} new folders`}, ${besideCount} next to ${besideCount === 1 ? 'its original' : 'their originals'}`;
-  else if (written.length) where = 'Saved next to each original';
-  if (where && stoppedAt !== null) where += '. The rest were left as they were.';
+  if (folders.length === 1 && !besideCount) where = tn(written.length, 'Saved {n} file in {folder}', 'Saved {n} files in {folder}', { folder: nameOf(folders[0]) });
+  else if (folders.length > 1 && !besideCount) where = tn(written.length, 'Saved {n} file in {count} new folders beside the originals', 'Saved {n} files in {count} new folders beside the originals', { count: folders.length });
+  else if (folders.length) {
+    // Two counts in one sentence: the folders and the files beside their
+    // originals are each said whole and go into the files' sentence as slots.
+    where = tn(written.length - besideCount, 'Saved {n} file in {folder}, {beside}', 'Saved {n} files in {folder}, {beside}', {
+      folder: folders.length === 1 ? nameOf(folders[0]) : tn(folders.length, '{n} new folder', '{n} new folders'),
+      beside: tn(besideCount, '{n} next to its original', '{n} next to their originals'),
+    });
+  } else if (written.length) where = t('Saved next to each original');
+  if (where && stoppedAt !== null) where = t('{saved}. The rest were left as they were.', { saved: where });
   finished({
     title,
     detail,
@@ -632,4 +747,104 @@ async function compressMany() {
 
 el('go').addEventListener('click', () => (batch ? compressMany() : compress()));
 
-drawTargets();
+/* --- across a language switch -------------------------------------------- */
+
+/*
+ * Picking another language reloads the window, which would drop what is on
+ * screen. Told just before, this keeps a plain description of it (the paths
+ * that came in, the target and custom size, and a finished, stopped or failed
+ * result) once, for the page that loads next to put back in the new language.
+ * The files come back through intake, the way a drop does, so main's checks
+ * all apply; a file that has gone is left out. Save next to the originals is
+ * already kept by its own setting.
+ */
+const KEPT_FOR = 60 * 1000;
+const PICK = ['fitted', 'skipped', 'over', 'failed'];
+
+function keepForSwitch() {
+  const carry = { at: Date.now(), runNo };
+  const state = runState();
+  if (taken && (chosen || batch)) {
+    carry.paths = taken;
+    carry.target = el('target').value;
+    carry.custom = el('custom').value;
+    if (!busy && (state === 'done' || state === 'failed') && shown) {
+      if (shown.single) carry.single = shown.single;
+      else if (shown.many && batch) {
+        carry.many = {
+          ...shown.many,
+          made,
+          items: batch.items.map((it) => ({
+            path: it.path, state: it.state, result: it.result, mark: it.mark, message: it.message, code: it.code, limit: it.limit,
+            before: it.before, after: it.after, out: it.out, folder: it.folder, copied: it.copied,
+          })),
+        };
+      }
+    }
+  }
+  settings.set('carry', carry);
+}
+
+// Only what is the right shape goes back, and nothing here throws: on any
+// doubt the start screen is what the person sees.
+const text = (v) => (typeof v === 'string' ? v : '');
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+async function restore() {
+  const carry = settings.get('carry');
+  settings.set('carry', {});
+  await drawTargets();
+  try {
+    if (carry && Number.isInteger(carry.runNo) && carry.runNo > runNo) runNo = carry.runNo;
+    if (!carry || !Array.isArray(carry.paths) || !carry.paths.length || !(Date.now() - carry.at < KEPT_FOR)) return;
+    const target = TARGETS.find((x) => x.id === carry.target);
+    if (target) {
+      el('target').value = target.id;
+      useTarget(target);
+    }
+    const mb = Number(carry.custom);
+    if (carry.custom && mb > 0) {
+      el('custom').value = String(carry.custom);
+      el('custom').dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    await intake(carry.paths.map(String));
+    if (!chosen && !batch) {
+      // Nothing came back (the file has gone): no error from a file the
+      // person did not just pick.
+      start.error('');
+      familyHint.clear();
+      return;
+    }
+    if (busy) return;
+    if (carry.single && chosen) {
+      const s = carry.single;
+      if (s.k === 'fits') showSingle({ k: 'fits', size: num(s.size), limit: num(s.limit) });
+      else if (s.k === 'stopped') showSingle({ k: 'stopped' });
+      else if (s.k === 'failed') showSingle({ k: 'failed', message: text(s.message) });
+      else if (s.k === 'done') {
+        showSingle({
+          k: 'done', before: num(s.before), bytes: num(s.bytes), over: Boolean(s.over), kind: text(s.kind), path: text(s.path),
+          attempts: num(s.attempts), note: text(s.note), duration: num(s.duration),
+          plan: s.plan ? { width: num(s.plan.width), height: num(s.plan.height), fps: num(s.plan.fps), videoKbps: num(s.plan.videoKbps), audioKbps: num(s.plan.audioKbps) } : null,
+        });
+        made = text(s.path) || null;
+      }
+    } else if (carry.many && batch) {
+      const m = carry.many;
+      const saved = Array.isArray(m.items) ? m.items : [];
+      // The same files, in the same order, or the result is not put back: it
+      // would describe a different set.
+      if (saved.length !== batch.items.length || !saved.every((x, i) => x && x.path === batch.items[i].path)) return;
+      saved.forEach((x, i) => {
+        const it = batch.items[i];
+        it.state = text(x.state); it.result = PICK.includes(x.result) ? x.result : null; it.mark = text(x.mark);
+        it.message = text(x.message); it.code = text(x.code); it.limit = num(x.limit);
+        it.before = num(x.before); it.after = num(x.after); it.out = text(x.out) || null; it.folder = text(x.folder) || null; it.copied = Boolean(x.copied);
+      });
+      made = text(m.made) || null;
+      showMany({ seconds: num(m.seconds), stoppedAt: Number.isInteger(m.stoppedAt) ? m.stoppedAt : null, target: num(m.target) });
+    }
+  } catch (err) { /* nothing to put back; the start screen is there */ }
+}
+
+restore();

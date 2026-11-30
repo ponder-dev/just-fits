@@ -147,6 +147,8 @@ test('the too-long sentence is one, for the window and the command line', () => 
   assert.equal(plan.lengthNote({ hopeless: false, rough: false }, '10MB'), '');
   assert.match(plan.lengthNote({ hopeless: false, rough: true }, '10MB'), /^This is long for 10MB, so the picture will be softer/);
   assert.match(plan.lengthNote({ hopeless: true, rough: true }, '10MB'), /^This is too long for 10MB: expect a small, blurry picture/);
+  assert.match(plan.lengthNote({ sound: true, hopeless: true, rough: true }, '10MB'), /^This is too long for 10MB: the sound will be thin and muffled/);
+  assert.equal(plan.lengthNote({ sound: true, hopeless: false, kbps: 96, channels: 2 }, '10MB'), '');
   assert.match(plan.lengthNote({ hopeless: true }), /too long for that size/);
 });
 
@@ -162,4 +164,64 @@ test('a Cancel pressed before ffmpeg starts is not lost', async () => {
   const ctl = engine.control();
   ctl.cancel();
   await assert.rejects(engine.run(process.execPath, ['-e', 'setTimeout(()=>{}, 60000)'], { ctl }), (e) => e.cancelled === true);
+});
+
+// Sound on its own. Eight seconds makes the maths easy to read: a bitrate in
+// kbps is the budget in bytes divided by 1000.
+test('sound is never planned above 192kbps or above its own bitrate', () => {
+  const roomy = plan.planAudio({ durationSec: 30, targetBytes: 50 * MB, channels: 2, sourceKbps: 1411 });
+  assert.equal(roomy.kbps, 192);
+  assert.equal(roomy.channels, 2);
+  assert.equal(roomy.hopeless, false);
+  const small = plan.planAudio({ durationSec: 30, targetBytes: 50 * MB, channels: 2, sourceKbps: 96 });
+  assert.equal(small.kbps, 96);
+  // no bitrate known for the source: only the 192 cap applies
+  assert.equal(plan.planAudio({ durationSec: 30, targetBytes: 50 * MB, channels: 2 }).kbps, 192);
+});
+
+test('sound lands under the target, with room for the container', () => {
+  for (const seconds of [20, 90, 600, 3600]) {
+    const p = plan.planAudio({ durationSec: seconds, targetBytes: 10 * MB, channels: 2, sourceKbps: 1411 });
+    const bytes = (p.kbps * 1000 * seconds) / 8;
+    assert.ok(bytes < 10 * MB * plan.HEADROOM, `${seconds}s at ${p.kbps}kbps weighs ${bytes}`);
+    assert.ok(p.kbps === 192 || bytes > 10 * MB * 0.85, `${seconds}s should not waste the budget`);
+  }
+});
+
+test('sound is stereo from 64kbps and mono below, at the edge exactly', () => {
+  // 8 s: a target of 71600 bytes leaves a budget of 64.02kbps, 71500 leaves 63.9
+  const at = plan.planAudio({ durationSec: 8, targetBytes: 71600, channels: 2, sourceKbps: 320 });
+  assert.equal(at.kbps, 64);
+  assert.equal(at.channels, 2);
+  const under = plan.planAudio({ durationSec: 8, targetBytes: 71500, channels: 2, sourceKbps: 320 });
+  assert.equal(under.kbps, 63);
+  assert.equal(under.channels, 1);
+});
+
+test('a mono source stays mono, and mono is never made stereo', () => {
+  const p = plan.planAudio({ durationSec: 30, targetBytes: 50 * MB, channels: 1, sourceKbps: 256 });
+  assert.equal(p.channels, 1);
+  assert.equal(p.kbps, 192);
+});
+
+test('sound under 16kbps cannot fit, the way a video under its floor cannot', () => {
+  const edge = plan.planAudio({ durationSec: 8, targetBytes: 21100, channels: 2, sourceKbps: 128 });
+  assert.equal(edge.hopeless, false);
+  assert.equal(edge.kbps, 16);
+  const p = plan.planAudio({ durationSec: 8, targetBytes: 21000, channels: 2, sourceKbps: 128 });
+  assert.equal(p.hopeless, true);
+  assert.equal(p.kbps, 16);
+  assert.equal(p.channels, 1);
+  // a target smaller than the container alone is no different
+  assert.equal(plan.planAudio({ durationSec: 8, targetBytes: 3000, channels: 2 }).hopeless, true);
+  // and it is said in the words a hopeless video is said in
+  assert.match(plan.lengthNote(p, '21KB'), /^This is too long for 21KB/);
+});
+
+test('a sound correction aims lower, and a bad ask is refused', () => {
+  const first = plan.planAudio({ durationSec: 600, targetBytes: 2 * MB, channels: 2, sourceKbps: 320 });
+  const again = plan.planAudio({ durationSec: 600, targetBytes: 2 * MB, channels: 2, sourceKbps: 320, correction: 0.9 });
+  assert.ok(again.kbps < first.kbps);
+  assert.throws(() => plan.planAudio({ durationSec: 0, targetBytes: MB }), /without a duration/);
+  assert.throws(() => plan.planAudio({ durationSec: 5, targetBytes: 0 }), /without a target size/);
 });

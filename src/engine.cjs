@@ -18,6 +18,11 @@ const path = require('node:path');
 const plan = require('./plan.js');
 const { heifOrientation, orientationFilters } = require('./heif.cjs');
 
+// What this file says to a person goes through plan's words (plan.useWords):
+// English for the command line, the window's language once main hands its
+// words over. ffmpeg's own lines are passed on as ffmpeg wrote them.
+const say = () => plan.words();
+
 const NULL_DEVICE = process.platform === 'win32' ? 'NUL' : '/dev/null';
 
 // The first go is the plan; the rest correct for what x264 actually produced,
@@ -60,7 +65,7 @@ function run(bin, args, { onProgress, durationSec, ctl } = {}) {
       if (ctl && ctl.cancelled) return reject(Object.assign(new Error('Cancelled'), { cancelled: true }));
       if (code !== 0) {
         const why = stderr.trim().split('\n').filter(Boolean).slice(-3).join('\n');
-        return reject(new Error(why || `ffmpeg exited with ${code}`));
+        return reject(new Error(why || say().t('ffmpeg exited with {code}', { code })));
       }
       resolve();
     });
@@ -80,7 +85,7 @@ function ffprobeOut(ffprobe, args) {
     // and means nothing to a person or a script; the line after it says why.
     const reason = () => err.split('\n').map((l) => l.trim())
       .filter((l) => l && !/^\[[^\]]* @ 0x[0-9a-f]+\]/i.test(l)).pop();
-    child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(reason() || 'Could not read that file'))));
+    child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(reason() || say().t('Could not read that file')))));
   });
 }
 
@@ -93,9 +98,9 @@ function clockSeconds(value) {
 // The last packet's timestamp. Only reached for files whose header carries no
 // duration at all (a webm recorded live by a browser), so the cost of reading
 // every packet header is paid only when there is no other way to know.
-async function scanDuration(ffprobe, file) {
+async function scanDuration(ffprobe, file, stream = 'v:0') {
   try {
-    const packets = await ffprobeOut(ffprobe, ['-v', 'error', '-select_streams', 'v:0',
+    const packets = await ffprobeOut(ffprobe, ['-v', 'error', '-select_streams', stream,
       '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', file]);
     let last = 0;
     for (const line of packets.split('\n')) {
@@ -127,7 +132,7 @@ async function probe(ffprobe, file) {
   // out as one still JPEG while saying it worked. Refused instead, from the
   // file's own header, whatever this ffprobe makes of it.
   if (isAnimatedWebp(file)) {
-    throw Object.assign(new Error(`${path.basename(file)} is an animated WebP, which Just Fits cannot shrink without losing the animation. Convert it to a video first.`), { code: 'animated-webp' });
+    throw Object.assign(new Error(say().t('{name} is an animated WebP, which Just Fits cannot shrink without losing the animation. Convert it to a video first.', { name: path.basename(file) })), { code: 'animated-webp' });
   }
   // Stream groups (how a phone's HEIC says its tiles make one picture) came in
   // ffprobe 7.0, and an older one refuses the option outright. The command line
@@ -150,10 +155,27 @@ async function probe(ffprobe, file) {
   // picture anyone means to send, so it never counts as one.
   const video = streams.find((s) => s.codec_type === 'video' && !(s.disposition && s.disposition.attached_pic));
   const audio = streams.find((s) => s.codec_type === 'audio');
-  if (!video) throw new Error('There is no picture in that file');
+  // Sound and nothing to look at (an attached cover picture does not count):
+  // a song, a voice memo. It has no picture, and is not refused for that.
+  if (!video && audio) {
+    let durationSec = Number(info.format && info.format.duration) || Number(audio.duration) ||
+      clockSeconds(audio.tags && (audio.tags.DURATION || audio.tags.duration)) || 0;
+    if (!durationSec) durationSec = await scanDuration(ffprobe, file, 'a:0');
+    if (!(durationSec > 0)) throw new Error(say().t('Could not read that file'));
+    const bitRate = Number(audio.bit_rate) || Number(info.format && info.format.bit_rate) || 0;
+    return {
+      kind: 'audio',
+      durationSec,
+      hasAudio: true,
+      channels: Number(audio.channels) || 2,
+      sourceKbps: Math.round(bitRate / 1000),
+      bytes: fs.statSync(file).size,
+    };
+  }
+  if (!video) throw new Error(say().t('There is no picture in that file'));
   // A damaged picture can still be named a stream, with no size: a few stray
   // bytes called .jpg would otherwise be "already small enough".
-  if (!(video.width > 0 && video.height > 0)) throw new Error('There is no picture in that file');
+  if (!(video.width > 0 && video.height > 0)) throw new Error(say().t('There is no picture in that file'));
 
   const imageFormat = /^(image2|png_pipe|jpeg_pipe|webp_pipe)/.test((info.format && info.format.format_name) || '');
   let durationSec = Number(info.format && info.format.duration) ||
@@ -279,7 +301,7 @@ async function fitVideo({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
       // where the picture actually needs it.
       await run(ffmpeg, [...common, '-pass:v', '1', '-an', '-f', 'mp4', NULL_DEVICE], {
         durationSec: info.durationSec, ctl,
-        onProgress: (v) => onProgress({ stage: 'Looking at the video', progress: v * 0.35, attempt }),
+        onProgress: (v) => onProgress({ stage: say().t('Looking at the video'), progress: v * 0.35, attempt }),
       });
 
       const audioArgs = p.audioKbps
@@ -288,7 +310,7 @@ async function fitVideo({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
 
       await run(ffmpeg, [...common, '-pass:v', '2', ...audioArgs, '-movflags', '+faststart', out], {
         durationSec: info.durationSec, ctl,
-        onProgress: (v) => onProgress({ stage: 'Compressing', progress: 0.35 + v * 0.65, attempt }),
+        onProgress: (v) => onProgress({ stage: say().t('Compressing'), progress: 0.35 + v * 0.65, attempt }),
       });
 
       const bytes = fs.statSync(out).size;
@@ -306,7 +328,7 @@ async function fitVideo({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
     // Fedora's default ffmpeg and other LGPL builds have no x264, and ffmpeg's
     // own wording for that does not say what to do about it.
     if (/Unknown encoder 'libx264'/.test(err.message) && !err.cancelled) {
-      throw new Error(`This ffmpeg has no H.264 encoder (libx264), which video needs. Install a full ffmpeg build.\n${err.message}`);
+      throw new Error(`${say().t('This ffmpeg has no H.264 encoder (libx264), which video needs. Install a full ffmpeg build.')}\n${err.message}`);
     }
     throw err;
   } finally {
@@ -321,6 +343,51 @@ async function fitVideo({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
   return { ...result, over: true };
 }
 
+/*
+ * Sound on its own, to an AAC .m4a. One pass is enough (AAC at a set bitrate
+ * lands within a percent or two of the plan), and if it still comes out over
+ * there is one more try, aimed lower by what the first one measured. Cover
+ * art is left out: the size is the point.
+ */
+const AUDIO_ATTEMPTS = 2;
+
+async function fitAudio({ ffmpeg, file, info, targetBytes, outDir, suffix, called, onProgress = () => {}, ctl = control() }) {
+  const out = outputPath(outDir ? path.join(outDir, path.basename(file)) : file, '.m4a', fs.existsSync, suffix);
+  let correction = 1;
+  let result = null;
+  let lastPlan = null;
+
+  try {
+    for (let attempt = 0; attempt < AUDIO_ATTEMPTS; attempt++) {
+      const p = plan.planAudio({ ...info, targetBytes, correction });
+      const key = `${p.kbps},${p.channels}`;
+      if (key === lastPlan) break;
+      lastPlan = key;
+
+      await run(ffmpeg, [
+        '-hide_banner', '-nostats', '-progress', 'pipe:1', '-y',
+        '-i', file,
+        '-map', '0:a:0', '-vn',
+        '-c:a', 'aac', '-b:a', `${p.kbps}k`, '-ac', String(p.channels),
+        '-map_metadata', '0', '-movflags', '+faststart', out,
+      ], {
+        durationSec: info.durationSec, ctl,
+        onProgress: (v) => onProgress({ stage: say().t('Compressing'), progress: v, attempt }),
+      });
+
+      const bytes = fs.statSync(out).size;
+      result = { path: out, bytes, plan: { ...p, audioKbps: p.kbps, audioChannels: p.channels }, attempts: attempt + 1, durationSec: info.durationSec };
+      if (bytes <= targetBytes) return result;
+      correction = plan.correctionFor(bytes, targetBytes, correction);
+    }
+  } catch (err) {
+    try { fs.unlinkSync(out); } catch {}
+    throw plainError(err, [[file, called || path.basename(file)]]);
+  }
+
+  return { ...result, over: true };
+}
+
 async function fitImage({ ffmpeg, file, info, targetBytes, outDir, suffix, called, onProgress = () => {}, ctl = control() }) {
   const out = outputPath(outDir ? path.join(outDir, path.basename(file)) : file, '.jpg', fs.existsSync, suffix);
   let result = null;
@@ -329,7 +396,7 @@ async function fitImage({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const p = plan.planImage({ targetBytes, width: info.width, height: info.height, attempt });
-    onProgress({ stage: attempt ? 'Trying harder' : 'Compressing', progress: attempt / 5, attempt });
+    onProgress({ stage: attempt ? say().t('Trying harder') : say().t('Compressing'), progress: attempt / 5, attempt });
 
     try {
       await run(ffmpeg, [
@@ -355,4 +422,4 @@ async function fitImage({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
   return { ...result, over: true };
 }
 
-module.exports = { run, plainError, control, probe, outputPath, fitVideo, fitImage, isAnimatedWebp, MAX_ATTEMPTS };
+module.exports = { run, plainError, control, probe, outputPath, fitVideo, fitAudio, fitImage, isAnimatedWebp, MAX_ATTEMPTS };

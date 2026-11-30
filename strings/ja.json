@@ -1,0 +1,115 @@
+{
+  "_about": {
+    "language": "Japanese",
+    "machine": true,
+    "model": "claude-opus-5-5",
+    "date": "2026-11-30",
+    "run": 44,
+    "glossary": 2,
+    "note": "Machine translated, checked back by a second reading. Corrections welcome.",
+    "reused": 1
+  },
+  "{before} to {after}": "{before} → {after}",
+  "{before} to {after} in {n} minute|{before} to {after} in {n} minutes": {
+    "other": "{before} → {after}（{n}分）"
+  },
+  "{before} to {after} in {n} second|{before} to {after} in {n} seconds": {
+    "other": "{before} → {after}（{n}秒）"
+  },
+  "{kbps}k audio": "音声 {kbps}k",
+  "{kbps}k video": "映像 {kbps}k",
+  "{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.": "上限は{limit}MBですが、送信時にbase64エンコードで約37%増えるため、ファイルはそれより小さくする必要があります。",
+  "{n} already small enough|{n} already small enough": {
+    "other": "{n}件はすでに十分小さい"
+  },
+  "{n} attempt|{n} attempts": {
+    "other": "{n}回試行"
+  },
+  "{n} could not be read or fitted|{n} could not be read or fitted": {
+    "other": "{n}件は読み込みまたは縮小できず"
+  },
+  "{n} could not get under {limit}|{n} could not get under {limit}": {
+    "other": "{n}件は{limit}未満にできず"
+  },
+  "{n} fitted|{n} fitted": {
+    "other": "{n}件を縮小済み"
+  },
+  "{n} it cannot read|{n} it cannot read": {
+    "other": "読み込めないもの{n}件"
+  },
+  "{n} picture|{n} pictures": {
+    "other": "画像{n}枚"
+  },
+  "{n} sound file|{n} sound files": {
+    "other": "音声ファイル{n}件"
+  },
+  "{n} video|{n} videos": {
+    "other": "動画{n}本"
+  },
+  "{name} is an animated WebP, which Just Fits cannot shrink without losing the animation. Convert it to a video first.": "{name}はアニメーションWebPのため、Just Fitsではアニメーションを失わずに縮小できません。先に動画に変換してください。",
+  "{name} is not a video, picture or sound file that Just Fits can read.": "{name}は、Just Fitsで読み込める動画・画像・音声ファイルではありません。",
+  "{size}, under the {limit} limit. Nothing to do.": "{size}で、上限の{limit}未満です。処理は不要です。",
+  "{stage}, attempt {n}, aiming lower": "{stage}（{n}回目、目標を下げて再試行）",
+  "A video, picture or sound file, or several, or a folder of them": "動画・画像・音声ファイル（複数可）、またはそれらを含むフォルダ",
+  "Aiming for {size}": "目標: {size}",
+  "Already small enough": "すでに十分小さいサイズ",
+  "Already small enough, copied in": "すでに十分小さいためコピーしました",
+  "An animated WebP, which it cannot shrink": "アニメーションWebPのため縮小できません",
+  "Cannot plan an encode without a duration": "長さが不明なためエンコードを計画できません",
+  "Cannot plan an encode without a target size": "目標サイズがないためエンコードを計画できません",
+  "Compress": "圧縮",
+  "Compressing": "圧縮中",
+  "Could not get under {limit}, got to {size}": "{limit}未満にできませんでした（{size}まで縮小）",
+  "Could not read that file": "そのファイルを読み込めませんでした",
+  "Could not tell where that file is. Try \"Choose a file\" instead.": "ファイルの場所を特定できませんでした。代わりに「ファイルを選択」をお試しください。",
+  "Discord, free account": "Discord（無料アカウント）",
+  "Discord, level 3 boosted server": "Discord（レベル3ブーストサーバー）",
+  "Done. {before} to {after}, {percent}% smaller.": "完了しました。{before} → {after}（{percent}%縮小）。",
+  "Done. {results}.": "完了しました。{results}。",
+  "Drop videos, pictures, sound or a folder": "動画・画像・音声ファイルまたはフォルダをドロップ",
+  "Drop videos, pictures, sound or a folder here": "ここに動画・画像・音声ファイルまたはフォルダをドロップ",
+  "Each one is saved beside its original, as name-fits.": "それぞれ元のファイルの隣に「name-fits」として保存されます。",
+  "Email": "メール",
+  "Fitting {at} of {total}": "{total}件中{at}件目を処理中",
+  "Fitting {at} of {total}, attempt {n}": "{total}件中{at}件目を処理中（{n}回目）",
+  "Got it to {size}, still over the line.": "{size}まで縮小しましたが、まだ上限を超えています。",
+  "It already fits under {limit}.|All {n} already fit under {limit}.": {
+    "other": "{n}件すべてがすでに{limit}未満に収まっています。"
+  },
+  "It was moved or deleted": "移動または削除されました",
+  "Just Fits is not allowed to open {name}.": "Just Fitsには{name}を開く権限がありません。",
+  "Just Fits shrinks videos, pictures and sound. To send this as it is, Just Zip packs it into one file.": "Just Fitsは動画・画像・音声を縮小するツールです。そのまま送りたい場合は、Just Zipで1つのファイルにまとめられます。",
+  "Looking at the video": "動画を解析中",
+  "Makes a file small enough to send.": "ファイルを送れるサイズまで小さくします。",
+  "Messaging": "メッセージアプリ",
+  "Need it as a JPEG instead?": "JPEGのほうがよいですか？",
+  "Not a video, picture or sound file Just Fits can read": "Just Fitsで読み込める動画・画像・音声ファイルではありません",
+  "Or aim for a size yourself": "または目標サイズを自分で指定",
+  "Outlook and Microsoft 365": "OutlookとMicrosoft 365",
+  "Saved {n} file in {folder}, {beside}|Saved {n} files in {folder}, {beside}": {
+    "other": "{n}個のファイルを{folder}に保存、{beside}"
+  },
+  "Sending it as a document instead allows up to 2GB.": "代わりにドキュメントとして送れば最大2GBまで送れます。",
+  "Server boosts count even if you have no Nitro yourself.": "自分がNitroに加入していなくても、サーバーブーストは適用されます。",
+  "Stopped after {done} of {total}. {results}.": "{total}件中{done}件で停止しました。{results}。",
+  "Stopped part way, nothing kept": "途中で停止、何も保存していません",
+  "That already fits.": "すでに収まっています。",
+  "The file could not be fitted. The list says why.|None of the {n} files could be fitted. The list says why for each.": {
+    "other": "{n}件のファイルはいずれも縮小できませんでした。理由は一覧をご覧ください。"
+  },
+  "The usual one. A boosted server raises it for everyone in that server.": "通常の上限です。サーバーがブーストされると、そのサーバーの全員の上限が上がります。",
+  "There are no videos or pictures in {name}.": "{name}には動画も画像もありません。",
+  "There is no picture in that file": "そのファイルには映像がありません",
+  "This ffmpeg has no H.264 encoder (libx264), which video needs. Install a full ffmpeg build.": "このffmpegには動画に必要なH.264エンコーダー（libx264）がありません。完全版のffmpegをインストールしてください。",
+  "This is long for {size}, so the picture will be softer than the original.": "{size}にしては長いため、元の映像より画質が落ちます。",
+  "This is long for that size, so the picture will be softer than the original.": "このサイズにしては長いため、元の映像より画質が落ちます。",
+  "This is too long for {size}: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.": "{size}には長すぎます。小さくぼやけた映像になり、それでも上限を超える可能性があります。目標サイズを大きくするか、クリップを短くすると、ずっときれいになります。",
+  "This is too long for {size}: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.": "{size}に収めるには長すぎます。音が薄くこもった感じになり、それでも上限を超える可能性があります。目標サイズを大きくするか、録音を短くすると音質がずっと良くなります。",
+  "This is too long for that size: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.": "このサイズには長すぎます。小さくぼやけた映像になり、それでも上限を超える可能性があります。目標サイズを大きくするか、クリップを短くすると、ずっときれいになります。",
+  "This is too long for that size: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.": "このサイズに収めるには長すぎます。音が薄くこもった感じになり、それでも上限を超える可能性があります。目標サイズを大きくするか、録音を短くすると音質がずっと良くなります。",
+  "To send them as one file, try Just Zip.": "1つのファイルにまとめて送るなら、Just Zipをお試しください。",
+  "Trying harder": "さらに圧縮中",
+  "Video, images and sound": "動画、画像、音声",
+  "WhatsApp video": "WhatsApp動画",
+  "Where is it going": "送り先"
+}

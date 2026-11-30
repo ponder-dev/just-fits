@@ -1,7 +1,7 @@
 {
   "name": "justfits",
   "productName": "Just Fits",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Make a file small enough to send. Compresses video and images to an exact size limit, entirely on your own machine.",
   "author": {
     "name": "PonderDev",
@@ -24,7 +24,7 @@
   "private": true,
   "scripts": {
     "start": "node scripts/electron.cjs .",
-    "test": "node test/plan.test.cjs && node test/contract.test.cjs && node test/skill.test.cjs && node test/scripts.test.cjs && node test/linux-launcher.test.cjs && node test/encode.test.cjs",
+    "test": "node test/plan.test.cjs && node test/contract.test.cjs && node test/skill.test.cjs && node test/scripts.test.cjs && node test/linux-launcher.test.cjs && node test/encode.test.cjs && node test/words.test.cjs",
     "fetch-ffmpeg": "node scripts/fetch-ffmpeg.mjs",
     "licences": "node scripts/make-licenses.mjs",
     "icon": "npm run icon:svg && npm run icon:raster && npm run icon:icns",

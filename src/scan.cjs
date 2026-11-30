@@ -11,9 +11,12 @@
  * and the probe says whether it can be read.
  */
 
+const fs = require('node:fs');
+const path = require('node:path');
 const kit = require('./kit/scan.cjs');
 
-const EXTENSIONS = new Set(['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi', '.jpg', '.jpeg', '.png', '.heic', '.webp', '.gif']);
+const EXTENSIONS = new Set(['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi', '.jpg', '.jpeg', '.png', '.heic', '.webp', '.gif',
+  '.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg', '.opus', '.aif', '.aiff']);
 const OURS = /-fits( \d+)?$/i;
 
 // What it did, for a folder's results folder: "Holiday (fitted)".
@@ -40,4 +43,38 @@ function places({ beside = false } = {}) {
   };
 }
 
-module.exports = { scan, places, EXTENSIONS, WORD };
+/*
+ * Whether a folder named holds anything Just Fits passes over for not being a
+ * video or picture (a PDF, a document, an archive), so the window can point
+ * to Just Zip for sending them as one file. Hidden files, a Mac's
+ * "._name" files, Just Fits' own results and results folders are not counted,
+ * as the walk does not take them either. It stops at the first one, looks at
+ * no more than a few thousand entries, and never throws.
+ */
+async function others(paths) {
+  const results = new RegExp(` \\(${WORD}\\)( \\d+)?$`, 'i');
+  let looked = 0;
+  async function walk(dir) {
+    let entries;
+    try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return false; }
+    for (const entry of entries) {
+      if (++looked > 5000) return false;
+      if (entry.name.startsWith('.')) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!results.test(entry.name) && await walk(full)) return true;
+      } else if (entry.isFile() && !EXTENSIONS.has(path.extname(entry.name).toLowerCase()) && !OURS.test(path.parse(entry.name).name)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  for (const p of paths) {
+    let stat;
+    try { stat = await fs.promises.stat(p); } catch { continue; }
+    if (stat.isDirectory() && await walk(p)) return true;
+  }
+  return false;
+}
+
+module.exports = { scan, places, others, EXTENSIONS, WORD };

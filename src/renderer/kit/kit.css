@@ -1,4 +1,4 @@
-/* PonderDev kit 1.0.0, built from kit/src. Do not edit: run bin/kit-sync. */
+/* PonderDev kit 1.1.0, built from kit/src. Do not edit: run bin/kit-sync. */
 /* --- tokens.css --- */
 /* kit tokens: every value a Just tool may use. A tool's own CSS uses these
  * through var(--...) and never a colour, font or radius of its own; the kit
@@ -23,7 +23,7 @@
 
   /* type: the system's own faces, so each tool reads native on Mac, Windows
      and Linux and ships no font files (decided 2026-11-18) */
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Yu Gothic UI", Meiryo, "Noto Sans CJK JP", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --size-xs: 11.5px;   /* footer */
   --size-sm: 12px;     /* hints, notes, mono facts */
@@ -402,6 +402,8 @@ kbd { font-family: var(--font-mono); font-size: var(--size-sm); padding: 1px 6px
 .k-menu button { display: flex; align-items: center; gap: var(--space-2); width: 100%; font: inherit; text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; }
 .k-menu button:hover, .k-menu button:focus-visible { background: var(--panel-2); }
 .k-menu button[aria-checked="true"] { color: var(--accent); }
+.k-menu .k-menu-action { color: var(--muted); font-size: var(--size-xs); border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; margin-top: var(--space-1); }
+.k-menu [role="menuitemradio"] + .k-menu-action ~ .k-menu-action { border-top: 0; margin-top: 0; }
 
 /* tabs (the Tool Belt) */
 .k-tabs { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--line); margin: var(--space-4) 0; }
@@ -446,6 +448,8 @@ kbd { font-family: var(--font-mono); font-size: var(--size-sm); padding: 1px 6px
 .k-run-count { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; flex: none; }
 .k-run-sub { display: flex; justify-content: space-between; gap: 12px; margin: 4px 0 0; font-size: 12px; color: var(--muted); }
 .k-run-file { font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-run-note { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.k-run-note[hidden] { display: none; }
 .k-run-cancel { margin-top: 12px; }
 
 /* the queue: one row per file, the same marks in every tool */
@@ -515,13 +519,22 @@ li[data-q="failed"] .k-q-note { color: var(--bad); }
   padding: 10px var(--space-6); border-top: 1px solid var(--line); background: var(--panel);
   font-size: var(--size-xs); color: var(--muted);
 }
-.k-footer-licences { justify-self: start; white-space: nowrap; }
+.k-footer-start { justify-self: start; display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
+.k-footer-lang { display: inline-flex; align-items: center; gap: 4px; }
+.k-footer-lang svg { width: 14px; height: 14px; }
 .k-footer-promise { justify-self: center; text-align: center; }
 .k-footer-credit { justify-self: end; white-space: nowrap; }
 .k-footer button { font: inherit; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; }
 .k-footer button:hover { color: var(--accent); }
 .k-mark { color: var(--text); }
 .k-mark b { font-weight: 700; color: var(--brand); }
+
+/* --- parts/family.css --- */
+/* kit part: a family hint: one quiet line pointing to a sibling tool. */
+.k-hint { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: var(--space-3) 0 0; font-size: var(--size-sm); color: var(--muted); }
+.k-hint[hidden] { display: none; }
+.k-hint svg { width: 16px; height: 16px; flex: none; }
+.k-hint-go { font-weight: var(--weight-strong); }
 
 /* --- layouts/utility.css --- */
 /* kit layout: utility, for the one-step tools (Fits, JPEG, Zip, Clipboard and

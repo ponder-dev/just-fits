@@ -27,7 +27,26 @@ const fs = require('node:fs');
 const engine = require('./engine.cjs');
 const plan = require('./plan.js');
 const binaries = require('./binaries.cjs');
-const { scan, places } = require('./scan.cjs');
+const { scan, places, others } = require('./scan.cjs');
+
+// The window's language on this side too, so a picker's title and every
+// message sent to the window say the same language as the page. The window
+// tells it the language as it starts; until then it is English. plan and the
+// engine say things through the same words, so the targets, notes, progress
+// and errors arrive translated (the command line never hands words over, and
+// stays English). ffmpeg's own lines are passed on as they are.
+const { language } = require('./kit/lang.cjs');
+const { offerMenuEntry } = require('./kit/desktop.cjs');
+const { family } = require('./kit/family.cjs');
+const words = language({
+  ipcMain, shell,
+  strings: require('./renderer/strings.js'),
+  issues: 'https://github.com/ponder-dev/just-fits/issues',
+  tool: 'Just Fits',
+});
+plan.useWords(words);
+// "Try Just Zip", "Try Just JPEG": a sibling's page on ponderdev.com, by id only.
+family({ ipcMain, shell });
 
 let win = null;
 let ctl = null;
@@ -67,7 +86,7 @@ const gathered = new Map();
 let placing = null;
 
 function registerHandlers() {
-  ipcMain.handle('targets', () => plan.TARGETS);
+  ipcMain.handle('targets', () => plan.targets());
 
   ipcMain.handle('probe', async (_e, file) => {
     let ffprobe;
@@ -82,8 +101,10 @@ function registerHandlers() {
       return { ok: true, info };
     } catch (err) {
       // Read fine but refused on purpose: its own sentence already names the file.
-      if (err.code === 'animated-webp') return { ok: false, message: err.message };
-      return { ok: false, message: probeMessage(file, String(err.message || err)) };
+      // code: which kind of failure, for the window's short reason in a queue.
+      if (err.code === 'animated-webp') return { ok: false, code: 'animated-webp', message: err.message };
+      const reason = String(err.message || err);
+      return { ok: false, code: probeCode(reason), message: probeMessage(file, reason) };
     }
   });
 
@@ -110,8 +131,8 @@ function registerHandlers() {
         return { ok: true, copied: true, path: to, bytes: info.bytes, before: info.bytes, kind: info.kind, folder: where.folder };
       }
       const args = { ffmpeg: binary('ffmpeg'), file, info, targetBytes, onProgress, ctl, outDir: where.outDir, suffix: where.suffix };
-      const result = info.kind === 'image' ? await engine.fitImage(args) : await engine.fitVideo(args);
-      return { ok: true, ...result, before: info.bytes, kind: info.kind, folder: where.folder, note: info.kind === 'video' ? plan.lengthNote(result.plan) : '' };
+      const result = info.kind === 'image' ? await engine.fitImage(args) : info.kind === 'audio' ? await engine.fitAudio(args) : await engine.fitVideo(args);
+      return { ok: true, ...result, before: info.bytes, kind: info.kind, folder: where.folder, note: info.kind === 'video' || info.kind === 'audio' ? plan.lengthNote(result.plan) : '' };
     } catch (err) {
       // Stopped or failed: a results folder made for this file and left empty
       // goes again, up to the results folder itself, so nothing empty is left.
@@ -153,7 +174,7 @@ function registerHandlers() {
     licenceWindow = new BrowserWindow({
       width: 720,
       height: 680,
-      title: 'Licences and credits',
+      title: words.t('Licences and credits'),
       ...frame(),
       webPreferences: { contextIsolation: true, nodeIntegration: false },
     });
@@ -171,8 +192,9 @@ function registerHandlers() {
       defaultPath: lastOpenDir || app.getPath('documents'),
       properties: process.platform === 'darwin' ? ['openFile', 'openDirectory', 'multiSelections'] : ['openFile', 'multiSelections'],
       filters: [{
-        name: 'Video and images',
-        extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'jpg', 'jpeg', 'png', 'heic', 'webp', 'gif'],
+        name: words.t('Video, images and sound'),
+        extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'jpg', 'jpeg', 'png', 'heic', 'webp', 'gif',
+          'mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'aif', 'aiff'],
       }],
     });
     if (r.canceled || !r.filePaths.length) return [];
@@ -198,7 +220,9 @@ function registerHandlers() {
     const found = await scan(list);
     for (const f of found.files) gathered.set(f.path, f.from);
     if (found.files[0]) lastOpenDir = path.dirname(found.files[0].path);
-    return { ...found, single: list.length === 1 && found.folders === 0 };
+    // others: a folder holds files that are not videos or pictures, which the
+    // window points to Just Zip for.
+    return { ...found, others: found.folders ? await others(list) : false, single: list.length === 1 && found.folders === 0 };
   });
   }
 
@@ -206,11 +230,17 @@ function registerHandlers() {
   // Invalid data found when processing input"), which in the window is long,
   // technical and wraps across the error box. The window says it as a sentence
   // that names the file. The command line keeps ffprobe's words, for scripts.
+  function probeCode(reason) {
+    if (/no such file/i.test(reason)) return 'missing';
+    if (/permission denied|operation not permitted/i.test(reason)) return 'denied';
+    return 'unreadable';
+  }
   function probeMessage(file, reason) {
     const name = path.basename(String(file || ''));
-    if (/no such file/i.test(reason)) return `Could not find ${name}. It may have been moved or deleted.`;
-    if (/permission denied|operation not permitted/i.test(reason)) return `Just Fits is not allowed to open ${name}.`;
-    return `${name} is not a video or picture that Just Fits can read.`;
+    const code = probeCode(reason);
+    if (code === 'missing') return words.t('Could not find {name}. It may have been moved or deleted.', { name });
+    if (code === 'denied') return words.t('Just Fits is not allowed to open {name}.', { name });
+    return words.t('{name} is not a video, picture or sound file that Just Fits can read.', { name });
   }
 
 
@@ -247,6 +277,11 @@ function registerHandlers() {
     dress(win);
     win.setMenuBarVisibility(false);
     win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+    // A Linux AppImage asks once to be in the applications menu. After the
+    // page has told main its language, so the question is in it.
+    win.webContents.once('did-finish-load', () => {
+      setTimeout(() => { offerMenuEntry({ app, dialog, win, words }).catch(() => {}); }, 1500);
+    });
   }
 
   // Guarded so requiring this file from a test registers the handlers without
@@ -262,4 +297,4 @@ function registerHandlers() {
     });
   }
 
-  module.exports = { registerHandlers, binary, probeMessage };
+  module.exports = { registerHandlers, binary, probeMessage, probeCode };

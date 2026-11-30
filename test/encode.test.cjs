@@ -262,3 +262,79 @@ test('a real iPhone portrait HEIC is fitted and comes out portrait', { timeout: 
   const [w, h] = execFileSync(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', r.path]).toString().trim().split(',').map(Number);
   assert.ok(h > w, `the result is ${w}x${h}, not portrait`);
 });
+
+// Sound on its own, with the real ffmpeg. A 30 second stereo sine as a WAV is
+// about 5MB, which is far over every limit below.
+function makeSound(name, args = []) {
+  const out = path.join(dir, name);
+  execFileSync(FFMPEG, [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100:duration=30',
+    '-ac', '2', ...args, out,
+  ]);
+  return out;
+}
+
+const audioStreams = (file) => JSON.parse(execFileSync(FFPROBE, ['-v', 'error', '-print_format', 'json', '-show_streams', file]).toString()).streams;
+
+test('a WAV is fitted to an m4a, stereo when the limit allows it', { timeout: 120000 }, async () => {
+  const src = makeSound('tone-stereo.wav');
+  const before = fs.readFileSync(src);
+  const info = await engine.probe(FFPROBE, src);
+  assert.equal(info.kind, 'audio');
+  assert.equal(info.channels, 2);
+  assert.ok(Math.abs(info.durationSec - 30) < 0.5);
+
+  const limit = 500 * 1000;
+  const r = await engine.fitAudio({ ffmpeg: FFMPEG, file: src, info, targetBytes: limit });
+  assert.ok(!r.over && r.bytes <= limit, `landed at ${r.bytes}`);
+  assert.ok(r.bytes > limit * 0.7, `should use the budget, used ${r.bytes}`);
+  assert.equal(r.plan.channels, 2);
+  assert.match(path.basename(r.path), /^tone-stereo-fits\.m4a$/);
+
+  const out = audioStreams(r.path);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].codec_name, 'aac');
+  assert.equal(out[0].channels, 2);
+  const after = await engine.probe(FFPROBE, r.path);
+  assert.equal(after.kind, 'audio');
+  assert.ok(Math.abs(after.durationSec - 30) < 0.5, 'full length survived');
+  assert.ok(before.equals(fs.readFileSync(src)), 'the original changed');
+});
+
+test('a limit too tight for stereo makes it mono', { timeout: 120000 }, async () => {
+  const src = makeSound('tone-mono.wav');
+  const info = await engine.probe(FFPROBE, src);
+  const limit = 200 * 1000;
+  const r = await engine.fitAudio({ ffmpeg: FFMPEG, file: src, info, targetBytes: limit });
+  assert.ok(!r.over && r.bytes <= limit, `landed at ${r.bytes}`);
+  assert.equal(r.plan.channels, 1);
+  assert.equal(audioStreams(r.path)[0].channels, 1);
+});
+
+test('a limit nothing can fit in is reported as over, with the closest result kept', { timeout: 120000 }, async () => {
+  const src = makeSound('tone-tiny.wav');
+  const info = await engine.probe(FFPROBE, src);
+  const r = await engine.fitAudio({ ffmpeg: FFMPEG, file: src, info, targetBytes: 12 * 1000 });
+  assert.equal(r.over, true);
+  assert.ok(r.bytes > 12 * 1000);
+  assert.ok(fs.existsSync(r.path));
+  assert.equal(r.plan.hopeless, true);
+});
+
+test('cover art is left out and tags are kept, and an mp3 with art still counts as sound', { timeout: 120000 }, async () => {
+  const wav = makeSound('tone-art-src.wav');
+  const art = path.join(dir, 'art.png');
+  execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=300x300', '-frames:v', '1', art]);
+  const mp3 = path.join(dir, 'tone-art.mp3');
+  execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-i', wav, '-i', art, '-map', '0:a', '-map', '1:v',
+    '-c:a', 'libmp3lame', '-b:a', '256k', '-c:v', 'png', '-id3v2_version', '3', '-metadata', 'title=Sine', '-disposition:v', 'attached_pic', mp3]);
+  assert.ok(audioStreams(mp3).length >= 1);
+  const info = await engine.probe(FFPROBE, mp3);
+  assert.equal(info.kind, 'audio', 'an attached picture is not a video');
+  const r = await engine.fitAudio({ ffmpeg: FFMPEG, file: mp3, info, targetBytes: 300 * 1000 });
+  assert.ok(!r.over);
+  const streams = JSON.parse(execFileSync(FFPROBE, ['-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', r.path]).toString());
+  assert.deepEqual(streams.streams.map((s) => s.codec_type), ['audio']);
+  assert.equal(streams.format.tags && streams.format.tags.title, 'Sine');
+});

@@ -225,7 +225,7 @@ test('a damaged picture is refused, not called "already fits"', () => {
   const r = spawnSync(process.execPath, [CLI, broken, '--json'], { encoding: 'utf8' });
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.equal(first(r.stdout).code, 'not-media');
-  assert.match(r.stderr, /broken\.jpg is not a video or picture/);
+  assert.match(r.stderr, /broken\.jpg is not a video, picture or sound file/);
 });
 
 test('--describe names .heic and the notes field', () => {
@@ -309,7 +309,7 @@ test('a folder is fitted file by file into a new "folder (fitted)", subfolders t
   assert.equal(by['tiny.png'].reason, 'fits-already');
   assert.equal(by['broken.mp4'].type, 'error');
   assert.equal(by['broken.mp4'].code, 'not-media');
-  assert.equal(by['broken.mp4'].message, 'broken.mp4 is not a video or picture that Just Fits can read.');
+  assert.equal(by['broken.mp4'].message, 'broken.mp4 is not a video, picture or sound file that Just Fits can read.');
   assert.deepEqual(out[out.length - 1], { type: 'done', ok: false, results: 2, skipped: 1, failed: 1, exit: 3 });
   assert.ok(!fs.existsSync(path.join(folder, 'old-fits-fits.mp4')), 'an earlier result was fitted again');
   assert.match(spawnSync(process.execPath, [CLI, folder, '--to', '150KB'], { encoding: 'utf8' }).stderr, /Saved in .*Trip \(fitted\) 2$/m, 'a second run goes into a new folder');
@@ -338,8 +338,8 @@ test('several files: all failing is exit 1, and a person sees a line per file', 
   fs.writeFileSync(b, 'y');
   const r = spawnSync(process.execPath, [CLI, a, b], { encoding: 'utf8' });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /^\[1\/2\] bad-a\.mp4: bad-a\.mp4 is not a video or picture/m);
-  assert.match(r.stderr, /^\[2\/2\] bad-b\.mov: bad-b\.mov is not a video or picture/m);
+  assert.match(r.stderr, /^\[1\/2\] bad-a\.mp4: bad-a\.mp4 is not a video, picture or sound file/m);
+  assert.match(r.stderr, /^\[2\/2\] bad-b\.mov: bad-b\.mov is not a video, picture or sound file/m);
   assert.match(r.stderr, /^2 files: 0 fitted, 2 failed\.$/m);
 });
 
@@ -448,4 +448,79 @@ test('Cancel part way through a folder: the finished file is kept, the one being
   assert.ok(made.some((f) => /^a-fits\./.test(f)), 'the finished file was not kept');
   assert.deepEqual(fs.readdirSync(folder).sort(), ['a.png', 'b-long.mp4', 'c.png']);
   assert.ok(!lines(stdout).some((o) => /c\.png/.test(o.input || '')), 'the file after the stopped one was started');
+});
+
+// Sound on its own: a 30 second stereo WAV, about 5MB.
+function makeSound(name) {
+  const out = path.join(dir, name);
+  execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100:duration=30', '-ac', '2', out]);
+  return out;
+}
+
+test('a sound file comes out as an m4a, and the JSON says what it was made at', { timeout: 120000 }, () => {
+  if (!FFMPEG) return;
+  const src = makeSound('voice.wav');
+  const before = fs.readFileSync(src);
+  const r = first(run([src, '--to', '500KB', '--json']));
+  assert.equal(r.ok, true);
+  assert.equal(r.kind, 'audio');
+  assert.ok(r.kbps >= 64 && r.kbps <= 192, `kbps ${r.kbps}`);
+  assert.equal(r.channels, 2);
+  assert.ok(r.before > 4_000_000 && r.after <= 500_000, `${r.before} to ${r.after}`);
+  assert.equal(r.path, path.join(dir, 'voice-fits.m4a'));
+  assert.ok(fs.existsSync(r.path));
+  assert.equal('width' in r, false);
+  assert.ok(before.equals(fs.readFileSync(src)), 'the original changed');
+
+  const mono = first(run([src, '--to', '200KB', '--json']));
+  assert.equal(mono.channels, 1);
+  assert.equal(mono.path, path.join(dir, 'voice-fits 2.m4a'));
+});
+
+test('a sound file that already fits is left alone, as a video is', { timeout: 120000 }, () => {
+  if (!FFMPEG) return;
+  const src = makeSound('fits.wav');
+  const r = first(run([src, '--to', '500MB', '--json']));
+  assert.equal(r.skipped, true);
+  assert.equal(r.reason, 'fits-already');
+  assert.equal(r.path, src);
+});
+
+test('a sound file named for the wrong kind is refused, and --dry-run says .m4a', { timeout: 120000 }, () => {
+  if (!FFMPEG) return;
+  const src = makeSound('wrongname.wav');
+  assert.throws(() => run([src, '--to', '500KB', '-o', path.join(dir, 'wrongname-out.mp4')]), (e) =>
+    e.status === 2 && /is sound, so it comes out as an M4A/.test(e.stderr || ''));
+  const d = first(run([src, '--to', '500KB', '--dry-run', '--json']));
+  assert.equal(d.output, path.join(dir, 'wrongname-fits.m4a'));
+  assert.equal(fs.existsSync(path.join(dir, 'wrongname-fits.m4a')), false);
+});
+
+test('a sound file that already fits is never copied under an .m4a name it is not', { timeout: 120000 }, () => {
+  if (!FFMPEG) return;
+  const src = makeSound('fits-as-is.wav');
+  const out = path.join(dir, 'fits-as-is-copy.m4a');
+  assert.throws(() => run([src, '--to', '1GB', '-o', out]), (e) =>
+    e.status === 2 && /already fits under .*Give -o a name ending in \.wav, or leave -o out/.test(e.stderr || ''));
+  assert.equal(fs.existsSync(out), false);
+  const kept = path.join(dir, 'fits-as-is-copy.wav');
+  const r = first(run([src, '--to', '1GB', '-o', kept, '--json']));
+  assert.equal(r.output, kept);
+  assert.equal(fs.readFileSync(kept).equals(fs.readFileSync(src)), true);
+});
+
+test('sound in a folder is taken, with the rest, and --help and --describe mention it', { timeout: 120000 }, () => {
+  if (!FFMPEG) return;
+  const folder = path.join(dir, 'Mixed sound');
+  fs.mkdirSync(folder);
+  fs.copyFileSync(makeSound('a.wav'), path.join(folder, 'a.wav'));
+  const lines = run([folder, '--to', '500KB', '--json']).trim().split('\n').map((l) => JSON.parse(l));
+  const results = lines.filter((l) => l.type === 'result');
+  assert.equal(results.length, 1);
+  assert.equal(results[0].kind, 'audio');
+  assert.equal(path.basename(results[0].path), 'a-fits.m4a');
+  assert.match(run(['--help']), /sound/);
+  const d = JSON.parse(run(['--describe']));
+  assert.ok(d.accepts.extensions.includes('.flac') && d.accepts.mediaTypes.includes('audio/*') && d.emits.extensions.includes('.m4a'));
 });

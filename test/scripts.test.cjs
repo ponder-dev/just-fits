@@ -89,4 +89,33 @@ test('the credits page shows the notices as a page, not as raw Markdown', () => 
   assert(!/<pre class="notices">/.test(page));
 });
 
+test('the ffmpeg licence gate passes a GPL build with libx264 and refuses the rest', () => {
+  const good = '--prefix=/opt/ffmpeg --enable-gpl --enable-version3 --enable-libx264 --enable-libx265';
+  assert.strictEqual(lib.licenceProblem('ffmpeg', good, false), null);
+  assert.strictEqual(lib.licenceOf(good), 'GPL v3 or later');
+  assert.strictEqual(lib.licenceOf('--enable-gpl --enable-libx264'), 'GPL v2 or later');
+  // ffprobe never encodes, so a missing libx264 there is a note, not a refusal.
+  assert.strictEqual(lib.licenceProblem('ffprobe', '--enable-gpl', false), null);
+
+  assert.match(lib.licenceProblem('ffmpeg', good + ' --enable-nonfree --enable-libfdk-aac', false), /nonfree/);
+  assert.match(lib.licenceProblem('ffmpeg', good, true), /nonfree and unredistributable/, 'the self-report is enough');
+  assert.match(lib.licenceProblem('ffmpeg', '--enable-libx264', false), /--enable-gpl/);
+  assert.match(lib.licenceProblem('ffmpeg', '--enable-gpl --enable-libx265', false), /libx264/);
+  assert.match(lib.licenceProblem('ffmpeg', '', false), /No ffmpeg configure line/);
+  assert.strictEqual(lib.licenceProblem('ffmpeg', '--enable-gpl --enable-libx2640', false) !== null, true, 'whole flags only');
+});
+
+test('the configure line is read from -version, or from the bytes of a build that cannot run here', () => {
+  const line = '--prefix=/opt/ffmpeg --enable-gpl --enable-libx264';
+  const version = `ffmpeg version 8.0 Copyright (c) 2000-2026 the FFmpeg developers\nbuilt with clang\nconfiguration: ${line}\nlibavutil 60. 8.100\n`;
+  assert.strictEqual(lib.configFromVersion(version), line);
+  assert.strictEqual(lib.configFromVersion('no such line'), '');
+  const bin = Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(`%sconfiguration: ${line}`, 'latin1'), Buffer.from([0, 0x7f])]);
+  assert.strictEqual(lib.configFromBytes(bin), line);
+  assert.strictEqual(lib.configFromBytes(Buffer.from('nothing to see', 'latin1')), '');
+  const mjs = fs.readFileSync(path.join(root, 'scripts', 'fetch-ffmpeg.mjs'), 'utf8');
+  assert(mjs.includes("process.argv.includes('--verify')"), 'the fetch has a --verify that checks without fetching');
+  assert.strictEqual((mjs.match(/return check\(|check\(path\.join/g) || []).length >= 4, true, 'every build is checked, fetched or found');
+});
+
 console.log(`scripts: ${passed} passed`);

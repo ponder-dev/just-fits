@@ -11,10 +11,6 @@ vendor/
 TODO.md
 PLAN.md
 
-# The testing house stays on this machine, in every repo (decided 2026-11-13).
-# bin/prepublish refuses a push that carries it.
-.administration/
-
 # The vector is the single source of truth and the only icon artifact in git.
 # `npm run icon` rebuilds the png, the iconset (every size rendered from the
 # vector) and the icns from it, and the release workflow runs that per platform

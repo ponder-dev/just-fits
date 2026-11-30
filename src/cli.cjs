@@ -344,13 +344,13 @@ async function main(argv) {
       if (info.kind === 'video' && VIDEO_WRONG.includes(ext) && !(same && info.bytes <= target.bytes)) {
         throw new UsageError(`${called} is a video, so it comes out as an MP4. Give -o a name ending in .mp4.`);
       }
-      if (info.kind === 'audio' && !AUDIO_RIGHT.includes(ext) && !(same && info.bytes <= target.bytes)) {
-        throw new UsageError(`${called} is sound, so it comes out as an M4A. Give -o a name ending in .m4a.`);
-      }
       // A sound file that already fits is copied as it is, so an .m4a name on a FLAC, Opus or WAV
-      // would label it as something it is not, and some players then refuse it.
+      // would label it as something it is not. Checked before the .m4a rule, so the two never disagree.
       if (info.kind === 'audio' && !same && info.bytes <= target.bytes && !toStdout) {
         throw new UsageError(`${called} already fits under ${human(target.bytes)}, so it would be copied as it is. Give -o a name ending in ${path.extname(input) || 'its own extension'}, or leave -o out.`);
+      }
+      if (info.kind === 'audio' && !AUDIO_RIGHT.includes(ext) && info.bytes > target.bytes) {
+        throw new UsageError(`${called} is sound, so it comes out as an M4A. Give -o a name ending in .m4a.`);
       }
     }
     const fits = info.bytes <= target.bytes && !toStdout;

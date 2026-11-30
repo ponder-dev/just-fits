@@ -504,6 +504,9 @@ test('a sound file that already fits is never copied under an .m4a name it is no
   assert.throws(() => run([src, '--to', '1GB', '-o', out]), (e) =>
     e.status === 2 && /already fits under .*Give -o a name ending in \.wav, or leave -o out/.test(e.stderr || ''));
   assert.equal(fs.existsSync(out), false);
+  // Another sound extension gets the same answer, never a request for .m4a that the line above then refuses.
+  assert.throws(() => run([src, '--to', '1GB', '-o', path.join(dir, 'fits-as-is-copy.flac')]), (e) =>
+    e.status === 2 && /Give -o a name ending in \.wav/.test(e.stderr || '') && !/ending in \.m4a/.test(e.stderr || ''));
   const kept = path.join(dir, 'fits-as-is-copy.wav');
   const r = first(run([src, '--to', '1GB', '-o', kept, '--json']));
   assert.equal(r.output, kept);

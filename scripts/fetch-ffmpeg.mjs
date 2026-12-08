@@ -18,6 +18,10 @@
  *   ffmpeg-darwin-x64    ffmpeg-darwin-arm64    ffmpeg-linux-x64    ffmpeg-win32-x64.exe
  *   ffprobe-darwin-x64   ffprobe-darwin-arm64   ffprobe-linux-x64   ffprobe-win32-x64.exe
  *
+ * Linux x64 is fetched as a shared build instead, a folder found ahead of the
+ * single files: linux-x64/bin/ffmpeg and ffprobe, and linux-x64/lib/ with
+ * FFmpeg's libraries under their sonames (libavcodec.so.63 and the rest).
+ *
  * Every build must be GPL enabled with libx264 and never nonfree, or the app
  * cannot encode or cannot be shipped. Each one is checked by its configure
  * line (scripts/fetch-lib.cjs says what is refused and why), whether this run
@@ -63,26 +67,30 @@ const MAC = {
   },
 };
 
-// Windows and Linux both come from BtbN's GPL builds, pinned to one dated
-// release and checked by the sha256 GitHub publishes for each archive, so a
-// build made today and one made next month ship the same ffmpeg. ("latest"
-// moved under us once: a newer ffprobe put a phone photo's turn somewhere the
-// old code did not look.) BtbN prunes old dated releases now and then; when
-// this one goes, the download fails loudly, and the fix is to pick a newer
-// release, check it, and put its names and hashes here.
-const BTBN = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-21-12-37/';
+// Windows and Linux come from our own copies (ponder-dev/ffmpeg-builds), the
+// publishers' archives kept byte for byte, each checked against its SHA-256
+// before anything is taken out of it, so a build made today and one made next
+// month ship the same ffmpeg. ("latest" moved under us once: a newer ffprobe
+// put a phone photo's turn somewhere the old code did not look.) Windows:
+// BtbN's GPL win64 build of FFmpeg at ae9f4540cb. Linux x64: BtbN's GPL shared
+// build of the same commit, ffmpeg and ffprobe in bin/ with the FFmpeg
+// libraries in lib/ beside them (they find lib/ through their own rpath), about
+// 210MB where the two static programs were 340MB. Linux arm64, which no release
+// builds: John Van Sickle's static FFmpeg 7.0.2.
+const OWN = 'https://github.com/ponder-dev/ffmpeg-builds/releases/download/';
 const WIN_ZIP = {
-  url: BTBN + 'ffmpeg-N-129166-gae9f4540cb-win64-gpl.zip',
+  url: OWN + 'windows-1/ffmpeg-N-129166-gae9f4540cb-win64-gpl.zip',
   sha256: '4f7e54b17b37ee7d8c539129efb839291929f27998f00f812828aeed1be9ce14',
 };
 const LINUX = {
   x64: {
-    url: BTBN + 'ffmpeg-N-129166-gae9f4540cb-linux64-gpl.tar.xz',
-    sha256: '1492ec42dac9391baf1b3f7e3e3acdbb2b80f0af4efc45945ff9b988f62120c8',
+    url: OWN + 'linux-1/ffmpeg-N-129166-gae9f4540cb-linux64-gpl-shared.tar.xz',
+    sha256: '9e2962a0f2a32fe3a005b969e91d04a419ae812fd1087246e66c6f1d176bd694',
+    shared: true,
   },
   arm64: {
-    url: BTBN + 'ffmpeg-N-129166-gae9f4540cb-linuxarm64-gpl.tar.xz',
-    sha256: '2c13f66dda3d42ab994148332a2fb189823afd7b5ed10018bdba5f387db7f108',
+    url: OWN + 'linux-1/ffmpeg-7.0.2-arm64-static.tar.xz',
+    sha256: 'f4149bb2b0784e30e99bdda85471c9b5930d3402014e934a5098b41d0f7201b1',
   },
 };
 
@@ -153,7 +161,7 @@ function check(file, tool, platform, fresh) {
 
   const x264 = hasX264(config);
   const licence = licenceOf(config);
-  checked.push({ name, licence });
+  checked.push({ name, file, licence });
   console.log(`  ${name}: ${licence}${x264 ? ', libx264' : ''}, not nonfree (${how})`);
   if (tool === 'ffprobe' && !x264) {
     console.log('    note: no libx264 in this ffprobe. It never encodes, so this is only odd, not fatal.');
@@ -195,7 +203,7 @@ async function windows() {
 }
 
 async function windowsFetch(need) {
-  const tmp = path.join(os.tmpdir(), `ffmpeg-win-${Date.now()}`);
+  const tmp = path.join(os.tmpdir(), `ffmpeg-win-${process.pid}-${Date.now()}`);
   fs.mkdirSync(tmp, { recursive: true });
   console.log('  fetching ffmpeg and ffprobe for windows x64 (~200MB)');
   sh('curl', [...RETRY, '-sL', '--max-time', '900', '-o', path.join(tmp, 'w.zip'), WIN_ZIP.url]);
@@ -214,6 +222,7 @@ async function windowsFetch(need) {
 async function linux(arch) {
   const pin = LINUX[arch];
   if (!pin) return console.log(`  no linux build published for ${arch}`);
+  if (pin.shared) return linuxShared(arch, pin);
   const tools = ['ffmpeg', 'ffprobe'];
   const need = tools.filter((t) => !fs.existsSync(path.join(vendor, `${t}-linux-${arch}`)));
   if (need.length) await linuxFetch(arch, pin, need);
@@ -222,7 +231,7 @@ async function linux(arch) {
 }
 
 async function linuxFetch(arch, pin, need) {
-  const tmp = path.join(os.tmpdir(), `ffmpeg-linux-${Date.now()}`);
+  const tmp = path.join(os.tmpdir(), `ffmpeg-linux-${process.pid}-${Date.now()}`);
   fs.mkdirSync(tmp, { recursive: true });
   console.log(`  fetching ffmpeg and ffprobe for linux ${arch} (~150MB)`);
   sh('curl', [...RETRY, '-sL', '--max-time', '900', '-o', path.join(tmp, 'f.tar.xz'), pin.url]);
@@ -240,6 +249,50 @@ async function linuxFetch(arch, pin, need) {
   console.log(`  linux ${arch} done`);
 }
 
+// The shared build: vendor/ffmpeg/linux-<arch>/bin/{ffmpeg,ffprobe} and lib/
+// with each library under the name the programs ask for (its soname), as a
+// plain file, since a link may not survive packing. The single static files of
+// an older fetch are removed, so a build carries one ffmpeg, not two.
+async function linuxShared(arch, pin) {
+  const dir = path.join(vendor, `linux-${arch}`);
+  const tools = ['ffmpeg', 'ffprobe'];
+  const have = tools.every((t) => fs.existsSync(path.join(dir, 'bin', t))) && fs.existsSync(path.join(dir, 'lib'));
+  if (!have) {
+    const tmp = path.join(os.tmpdir(), `ffmpeg-linux-${process.pid}-${Date.now()}`);
+    fs.mkdirSync(tmp, { recursive: true });
+    console.log(`  fetching the shared ffmpeg build for linux ${arch} (~70MB)`);
+    sh('curl', [...RETRY, '-sL', '--max-time', '900', '-o', path.join(tmp, 'f.tar.xz'), pin.url]);
+    checkArchive(path.join(tmp, 'f.tar.xz'), pin.sha256, `linux ${arch}`);
+    sh('tar', ['xf', path.join(tmp, 'f.tar.xz'), '-C', tmp]);
+    const top = path.dirname(path.dirname(findFile(tmp, 'ffmpeg') || ''));
+    if (!fs.existsSync(path.join(top, 'lib'))) throw new Error('the shared linux archive has no lib/ beside bin/');
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'lib'), { recursive: true });
+    for (const tool of tools) {
+      fs.copyFileSync(path.join(top, 'bin', tool), path.join(dir, 'bin', tool));
+      fs.chmodSync(path.join(dir, 'bin', tool), 0o755);
+    }
+    // libavcodec.so.63 and the rest: the soname links, each copied as the
+    // file it points at.
+    for (const name of fs.readdirSync(path.join(top, 'lib'))) {
+      if (!/\.so\.\d+$/.test(name)) continue;
+      fs.copyFileSync(fs.realpathSync(path.join(top, 'lib', name)), path.join(dir, 'lib', name));
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+    console.log(`  linux ${arch} done`);
+  } else {
+    console.log(`  have the shared linux ${arch} build`);
+  }
+  for (const tool of tools) fs.rmSync(path.join(vendor, `${tool}-linux-${arch}`), { force: true });
+  for (const tool of tools) check(path.join(dir, 'bin', tool), tool, 'linux', !have);
+}
+
+function sizeOf(p) {
+  const st = fs.statSync(p);
+  return st.isDirectory() ? fs.readdirSync(p).reduce((n, f) => n + sizeOf(path.join(p, f)), 0) : st.size;
+}
+
 function findFile(dir, name) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
@@ -255,7 +308,7 @@ function findFile(dir, name) {
 
 function verify() {
   const present = fs.readdirSync(vendor).filter((f) => /^(ffmpeg|ffprobe)-/.test(f));
-  if (!present.length) {
+  if (!present.length && !fs.readdirSync(vendor).some((f) => /^linux-/.test(f))) {
     // Nothing to check is not a pass: a release that runs --verify on an empty
     // folder has nothing to ship.
     throw new Error('vendor/ffmpeg is empty. Run this without --verify to fetch.');
@@ -267,6 +320,10 @@ function verify() {
       continue;
     }
     check(path.join(vendor, name), tool, platform, false);
+  }
+  for (const dir of fs.readdirSync(vendor).filter((f) => /^linux-[a-z0-9]+$/.test(f)).sort()) {
+    if (!fs.existsSync(path.join(vendor, dir, 'lib'))) throw new Error(`vendor/ffmpeg/${dir} has no lib/, so its programs cannot start`);
+    for (const tool of ['ffmpeg', 'ffprobe']) check(path.join(vendor, dir, 'bin', tool), tool, 'linux', false);
   }
 }
 
@@ -291,9 +348,11 @@ async function main() {
 
   console.log('\nvendor/ffmpeg now holds:');
   for (const f of fs.readdirSync(vendor).sort()) {
-    const size = (fs.statSync(path.join(vendor, f)).size / 1e6).toFixed(0) + 'MB';
-    const seen = checked.find((c) => c.name === f);
-    console.log(' ', f.padEnd(24), size.padStart(6), seen ? ` ${seen.licence}` : '  not checked this run');
+    const full = path.join(vendor, f);
+    const size = (sizeOf(full) / 1e6).toFixed(0) + 'MB';
+    const seen = checked.find((c) => c.name === f || c.file === path.join(full, 'bin', 'ffmpeg'));
+    const shown = fs.statSync(full).isDirectory() ? f + '/ (shared)' : f;
+    console.log(' ', shown.padEnd(24), size.padStart(6), seen ? ` ${seen.licence}` : '  not checked this run');
   }
 }
 

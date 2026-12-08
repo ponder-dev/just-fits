@@ -31,6 +31,8 @@ test('the skill exists and is named after the command', () => {
   assert(front, 'SKILL.md starts with frontmatter');
   assert.match(front[1], new RegExp(`^name: ${id}$`, 'm'));
   assert.match(front[1], /^description: .{80,}$/m);
+  // quoted, or a ": " inside the line makes the front matter invalid YAML
+  assert.match(front[1], /^description: "[^\n]*"$/m);
   assert(!md.includes('\u2014'), 'no em dashes');
 });
 

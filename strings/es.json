@@ -3,11 +3,10 @@
     "language": "Spanish (neutral, for Spain and Latin America)",
     "machine": true,
     "model": "claude-opus-5-5",
-    "date": "2026-11-30",
-    "run": 44,
+    "date": "2026-12-08",
+    "run": 64,
     "glossary": 2,
-    "note": "Machine translated, checked back by a second reading. Corrections welcome.",
-    "reused": 1
+    "note": "Machine translated, checked back by a second reading. Corrections welcome."
   },
   "{before} to {after}": "De {before} a {after}",
   "{before} to {after} in {n} minute|{before} to {after} in {n} minutes": {
@@ -119,12 +118,14 @@
   "Server boosts count even if you have no Nitro yourself.": "Las mejoras del servidor cuentan aunque tú no tengas Nitro.",
   "Stopped after {done} of {total}. {results}.": "Detenido tras {done} de {total}. {results}.",
   "Stopped part way, nothing kept": "Detenido a medias, no se guardó nada",
+  "Target": "Destino",
   "That already fits.": "Ya cabe.",
   "The file could not be fitted. The list says why.|None of the {n} files could be fitted. The list says why for each.": {
     "one": "No se pudo ajustar el archivo. La lista indica el motivo.",
     "many": "No se pudo ajustar ninguno de los {n} archivos. La lista indica el motivo de cada uno.",
     "other": "No se pudo ajustar ninguno de los {n} archivos. La lista indica el motivo de cada uno."
   },
+  "The result is saved next to the original.": "El resultado se guarda junto al original.",
   "The usual one. A boosted server raises it for everyone in that server.": "El habitual. Un servidor con mejoras lo aumenta para todos sus miembros.",
   "There are no videos or pictures in {name}.": "No hay vídeos ni imágenes en {name}.",
   "There is no picture in that file": "Ese archivo no tiene imagen",

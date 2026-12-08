@@ -7,3 +7,19 @@
    choices. */
 select optgroup { color: var(--muted); font-style: normal; }
 select option { color: var(--text); }
+
+/* The Save card's one field is followed by a hidden line, so it is never the
+   last child and kept a divider with nothing under it. */
+#where-field { border-bottom: none; }
+
+/* The settings stacked as one plain panel (the tab row hidden): tighter cards
+   and gaps, so it fits at the opening size where the type is taller. */
+#side-tabs[hidden] ~ #panel-target,
+#side-tabs[hidden] ~ #panel-size,
+#side-tabs[hidden] ~ #panel-save { padding-top: 0; padding-bottom: 0; margin-bottom: 8px; }
+#side-tabs[hidden] ~ #panel-target > div,
+#side-tabs[hidden] ~ #panel-size > div,
+#side-tabs[hidden] ~ #panel-save > div { padding: 10px 0; }
+#side-tabs[hidden] ~ #panel-target > div > label,
+#side-tabs[hidden] ~ #panel-size > div > label,
+#side-tabs[hidden] ~ #panel-save > div > label { margin-bottom: 6px; }

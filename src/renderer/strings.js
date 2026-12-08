@@ -133,7 +133,7 @@
   "Save": "Guardar",
   "Save as": "Guardar como",
   "Save here": "Guardar aquí",
-  "Save next to the originals instead": "Guardar junto a los originales",
+  "Save next to the originals instead": "Guardar junto a los originales en su lugar",
   "Save the pictures in": "Guardar las imágenes en",
   "Saved {n} file in {count} new folders beside the originals|Saved {n} files in {count} new folders beside the originals": {
    "one": "Se guardó {n} archivo en {count} carpetas nuevas junto a los originales",
@@ -150,7 +150,7 @@
   "Saved next to each original": "Guardado junto a cada original",
   "Show me the file": "Mostrar el archivo",
   "Show me the folder": "Mostrar la carpeta",
-  "Side by side": "En paralelo",
+  "Side by side": "Lado a lado",
   "silent": "sin sonido",
   "Size": "Tamaño",
   "Slide": "Deslizar",
@@ -196,6 +196,7 @@
   "with sound": "con sonido",
   "Working": "Procesando",
   "Written to {path}": "Guardado en {path}",
+  "The language can be changed when this has finished.": "El idioma se puede cambiar cuando esto termine.",
   "{before} to {after}": "De {before} a {after}",
   "{before} to {after} in {n} minute|{before} to {after} in {n} minutes": {
    "one": "De {before} a {after} en {n} minuto",
@@ -306,12 +307,14 @@
   "Server boosts count even if you have no Nitro yourself.": "Las mejoras del servidor cuentan aunque tú no tengas Nitro.",
   "Stopped after {done} of {total}. {results}.": "Detenido tras {done} de {total}. {results}.",
   "Stopped part way, nothing kept": "Detenido a medias, no se guardó nada",
+  "Target": "Destino",
   "That already fits.": "Ya cabe.",
   "The file could not be fitted. The list says why.|None of the {n} files could be fitted. The list says why for each.": {
    "one": "No se pudo ajustar el archivo. La lista indica el motivo.",
    "many": "No se pudo ajustar ninguno de los {n} archivos. La lista indica el motivo de cada uno.",
    "other": "No se pudo ajustar ninguno de los {n} archivos. La lista indica el motivo de cada uno."
   },
+  "The result is saved next to the original.": "El resultado se guarda junto al original.",
   "The usual one. A boosted server raises it for everyone in that server.": "El habitual. Un servidor con mejoras lo aumenta para todos sus miembros.",
   "There are no videos or pictures in {name}.": "No hay vídeos ni imágenes en {name}.",
   "There is no picture in that file": "Ese archivo no tiene imagen",
@@ -461,7 +464,7 @@
   "Save": "Salvar",
   "Save as": "Salvar como",
   "Save here": "Salvar aqui",
-  "Save next to the originals instead": "Salvar ao lado dos originais",
+  "Save next to the originals instead": "Salvar ao lado dos originais em vez disso",
   "Save the pictures in": "Salvar as imagens em",
   "Saved {n} file in {count} new folders beside the originals|Saved {n} files in {count} new folders beside the originals": {
    "one": "{n} arquivo salvo em {count} pastas novas ao lado dos originais",
@@ -524,6 +527,7 @@
   "with sound": "com som",
   "Working": "Processando",
   "Written to {path}": "Gravado em {path}",
+  "The language can be changed when this has finished.": "O idioma pode ser alterado quando isso terminar.",
   "{before} to {after}": "{before} para {after}",
   "{before} to {after} in {n} minute|{before} to {after} in {n} minutes": {
    "one": "{before} para {after} em {n} minuto",
@@ -634,12 +638,14 @@
   "Server boosts count even if you have no Nitro yourself.": "Os impulsos do servidor valem mesmo que você não tenha Nitro.",
   "Stopped after {done} of {total}. {results}.": "Parado após {done} de {total}. {results}.",
   "Stopped part way, nothing kept": "Parado no meio, nada foi mantido",
+  "Target": "Destino",
   "That already fits.": "Esse já cabe.",
   "The file could not be fitted. The list says why.|None of the {n} files could be fitted. The list says why for each.": {
    "one": "Não foi possível ajustar o arquivo. A lista explica o motivo.",
    "many": "Não foi possível ajustar nenhum dos {n} arquivos. A lista explica o motivo de cada um.",
    "other": "Não foi possível ajustar nenhum dos {n} arquivos. A lista explica o motivo de cada um."
   },
+  "The result is saved next to the original.": "O resultado é salvo ao lado do original.",
   "The usual one. A boosted server raises it for everyone in that server.": "O padrão. Um servidor com impulso aumenta o limite para todos nele.",
   "There are no videos or pictures in {name}.": "Não há vídeos nem imagens em {name}.",
   "There is no picture in that file": "Não há imagem nesse arquivo",
@@ -761,7 +767,7 @@
   "Getting started": "Démarrage",
   "How it works": "Comment ça marche",
   "If you quit now it is stopped and nothing is saved. Your original is not touched.": "Si vous quittez maintenant, l'étalonnage s'arrête et rien n'est enregistré. Votre original n'est pas modifié.",
-  "It took too long to answer.": "Le délai de réponse a été dépassé.",
+  "It took too long to answer.": "La réponse a pris trop de temps.",
   "Keep going": "Continuer",
   "Language": "Langue",
   "Licences and credits": "Licences et crédits",
@@ -827,8 +833,8 @@
   "That address could not be found. Check the spelling and your connection.": "Adresse introuvable. Vérifiez l'orthographe et votre connexion.",
   "That could not be read.": "Lecture impossible.",
   "That file was not one you chose, so it will not be opened": "Vous n'avez pas choisi ce fichier, il ne sera donc pas ouvert",
-  "That would write over one of the files this is reading": "Cela écraserait l'un des fichiers en cours de lecture",
-  "That would write over one of the files this is reading. Originals are only ever read.": "Cela écraserait l'un des fichiers en cours de lecture. Les originaux sont uniquement lus.",
+  "That would write over one of the files this is reading": "Cela écraserait l'un des fichiers source",
+  "That would write over one of the files this is reading. Originals are only ever read.": "Cela écraserait l'un des fichiers source. Les originaux sont seulement lus.",
   "The {name} setting is not a number.": "Le réglage {name} n'est pas un nombre.",
   "The page answered {status}.": "La page a répondu {status}.",
   "The secure connection could not be trusted (certificate problem).": "La connexion sécurisée n'est pas fiable (problème de certificat).",
@@ -852,6 +858,7 @@
   "with sound": "avec son",
   "Working": "En cours",
   "Written to {path}": "Enregistrée dans {path}",
+  "The language can be changed when this has finished.": "La langue peut être changée quand ce sera terminé.",
   "{before} to {after}": "De {before} à {after}",
   "{before} to {after} in {n} minute|{before} to {after} in {n} minutes": {
    "one": "De {before} à {after} en {n} minute",
@@ -962,12 +969,14 @@
   "Server boosts count even if you have no Nitro yourself.": "Les boosts de serveur comptent même si vous n'avez pas Nitro.",
   "Stopped after {done} of {total}. {results}.": "Arrêté après {done} sur {total}. {results}.",
   "Stopped part way, nothing kept": "Arrêté en cours de route, rien de conservé",
+  "Target": "Cible",
   "That already fits.": "Il respecte déjà la limite.",
   "The file could not be fitted. The list says why.|None of the {n} files could be fitted. The list says why for each.": {
    "one": "Le fichier n'a pas pu être ajusté. La liste indique pourquoi.",
    "many": "Aucun des {n} fichiers n'a pu être ajusté. La liste indique pourquoi pour chacun.",
    "other": "Aucun des {n} fichiers n'a pu être ajusté. La liste indique pourquoi pour chacun."
   },
+  "The result is saved next to the original.": "Le résultat est enregistré à côté de l'original.",
   "The usual one. A boosted server raises it for everyone in that server.": "La limite habituelle. Un serveur boosté l'augmente pour tous ses membres.",
   "There are no videos or pictures in {name}.": "Il n'y a aucune vidéo ni image dans {name}.",
   "There is no picture in that file": "Ce fichier ne contient aucune image",
@@ -1092,7 +1101,7 @@
   "MP4 video": "MP4-Video",
   "Not now": "Nicht jetzt",
   "Not started": "Nicht gestartet",
-  "Nothing answered at that address.": "Unter dieser Adresse kam keine Antwort.",
+  "Nothing answered at that address.": "Unter dieser Adresse hat nichts geantwortet.",
   "Nothing is uploaded, and your originals are never touched.": "Nichts wird hochgeladen, und Ihre Originale bleiben unverändert.",
   "Nothing was saved, and the original is untouched.": "Es wurde nichts gespeichert, das Original ist unverändert.",
   "Now": "Jetzt",
@@ -1167,6 +1176,7 @@
   "with sound": "mit Ton",
   "Working": "In Arbeit",
   "Written to {path}": "Gespeichert unter {path}",
+  "The language can be changed when this has finished.": "Die Sprache lässt sich ändern, wenn dies abgeschlossen ist.",
   "{before} to {after}": "{before} auf {after}",
   "{before} to {after} in {n} minute|{before} to {after} in {n} minutes": {
    "one": "{before} auf {after} in {n} Minute",
@@ -1264,11 +1274,13 @@
   "Server boosts count even if you have no Nitro yourself.": "Server-Boosts zählen auch, wenn Sie selbst kein Nitro haben.",
   "Stopped after {done} of {total}. {results}.": "Nach {done} von {total} gestoppt. {results}.",
   "Stopped part way, nothing kept": "Mittendrin gestoppt, nichts behalten",
+  "Target": "Ziel",
   "That already fits.": "Die Datei passt bereits.",
   "The file could not be fitted. The list says why.|None of the {n} files could be fitted. The list says why for each.": {
    "one": "Die Datei konnte nicht angepasst werden. Die Liste zeigt den Grund.",
    "other": "Keine der {n} Dateien konnte angepasst werden. Die Liste zeigt jeweils den Grund."
   },
+  "The result is saved next to the original.": "Das Ergebnis wird neben dem Original gespeichert.",
   "The usual one. A boosted server raises it for everyone in that server.": "Das übliche Limit. Ein Server mit Boost erhöht es für alle auf diesem Server.",
   "There are no videos or pictures in {name}.": "In {name} gibt es keine Videos oder Bilder.",
   "There is no picture in that file": "Diese Datei enthält kein Bild",
@@ -1429,7 +1441,7 @@
   "Stopping": "停止しています",
   "That address could not be found. Check the spelling and your connection.": "そのアドレスが見つかりませんでした。入力内容とネットワーク接続を確認してください。",
   "That could not be read.": "読み込めませんでした。",
-  "That file was not one you chose, so it will not be opened": "選択されたファイルではないため、開きません",
+  "That file was not one you chose, so it will not be opened": "選択したファイルではないため、開きません",
   "That would write over one of the files this is reading": "読み込み中のファイルを上書きすることになります",
   "That would write over one of the files this is reading. Originals are only ever read.": "読み込み中のファイルを上書きしてしまいます。元のファイルは読み込むだけです。",
   "The {name} setting is not a number.": "{name}の設定値が数値ではありません。",
@@ -1455,6 +1467,7 @@
   "with sound": "音声あり",
   "Working": "処理中",
   "Written to {path}": "{path}に書き出しました",
+  "The language can be changed when this has finished.": "処理が終わると、言語を変更できます。",
   "{before} to {after}": "{before} → {after}",
   "{before} to {after} in {n} minute|{before} to {after} in {n} minutes": {
    "other": "{before} → {after}（{n}分）"
@@ -1539,10 +1552,12 @@
   "Server boosts count even if you have no Nitro yourself.": "自分がNitroに加入していなくても、サーバーブーストは適用されます。",
   "Stopped after {done} of {total}. {results}.": "{total}件中{done}件で停止しました。{results}。",
   "Stopped part way, nothing kept": "途中で停止、何も保存していません",
+  "Target": "送信先",
   "That already fits.": "すでに収まっています。",
   "The file could not be fitted. The list says why.|None of the {n} files could be fitted. The list says why for each.": {
    "other": "{n}件のファイルはいずれも縮小できませんでした。理由は一覧をご覧ください。"
   },
+  "The result is saved next to the original.": "結果は元のファイルの隣に保存されます。",
   "The usual one. A boosted server raises it for everyone in that server.": "通常の上限です。サーバーがブーストされると、そのサーバーの全員の上限が上がります。",
   "There are no videos or pictures in {name}.": "{name}には動画も画像もありません。",
   "There is no picture in that file": "そのファイルには映像がありません",

@@ -106,6 +106,10 @@ const run = Kit.run(el('run'), {
   onAgain: () => again(),
   onRetry: () => (batch ? compressMany() : compress()),
 });
+// The run's card sits under Compress, as it always has (no tab of its own):
+// inView() scrolls it into sight when a run starts and when it ends, since a
+// short window would otherwise leave progress and the result below the fold.
+// A long queue of results scrolls in its own box (the kit marks it).
 run.buttons.cancel.id = 'cancel';
 run.buttons.reveal.id = 'reveal';
 run.buttons.again.id = 'again';
@@ -136,6 +140,17 @@ Kit.footer(el('footer'), {
 const familyHint = Kit.hint(el('family-hint'), { open: (id) => window.fits.openSibling(id) });
 const MEDIA = ['video', 'picture', 'heic', 'audio'];
 const notMedia = (name) => !MEDIA.includes(Kit.kindOf(name));
+
+// One plain panel when the settings fit, tabs when they do not (Kit.tabs),
+// so none sits under a scroll. The kit measures and decides; the tool only
+// says which tab it was on.
+const SIDE_TABS = [['target', t('Target')], ['size', t('Size')], ['save', t('Save')]];
+let sideTab = 'target';
+const sideTabs = Kit.tabs(el('side-tabs'), SIDE_TABS, {
+  value: sideTab,
+  onChange: (v) => { sideTab = v; },
+  panels: { target: el('panel-target'), size: el('panel-size'), save: el('panel-save') },
+});
 
 const runState = () => el('run').dataset.state;
 
@@ -342,6 +357,7 @@ async function takeMany(paths, g) {
 // line saying where the results go otherwise (the first folder's name).
 function whereField(fromFolder) {
   el('where-field').hidden = !fromFolder;
+  el('where-file').hidden = Boolean(fromFolder);
   if (!fromFolder) return;
   const name = fromFolder.from.replace(/[\\/]+$/, '').split(/[\\/]/).pop();
   el('beside').checked = settings.get('beside');
@@ -768,6 +784,7 @@ function keepForSwitch() {
     carry.paths = taken;
     carry.target = el('target').value;
     carry.custom = el('custom').value;
+    carry.tab = sideTab;
     if (!busy && (state === 'done' || state === 'failed') && shown) {
       if (shown.single) carry.single = shown.single;
       else if (shown.many && batch) {
@@ -808,6 +825,7 @@ async function restore() {
       el('custom').dispatchEvent(new Event('input', { bubbles: true }));
     }
     await intake(carry.paths.map(String));
+    if (SIDE_TABS.some(([v]) => v === carry.tab)) sideTabs.set(carry.tab);
     if (!chosen && !batch) {
       // Nothing came back (the file has gone): no error from a file the
       // person did not just pick.

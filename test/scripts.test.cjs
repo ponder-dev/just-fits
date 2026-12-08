@@ -76,6 +76,19 @@ test('an old-style ffmpeg name is used only if it is a program for this platform
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a shared build is found in its platform folder, ahead of a single file of the same platform', () => {
+  const os = require('os');
+  const binaries = require('../src/binaries.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vendor-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'ffmpeg-linux-x64'), 'a static build');
+    fs.mkdirSync(path.join(dir, 'linux-x64', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'linux-x64', 'bin', 'ffmpeg'), 'a shared build');
+    assert.strictEqual(binaries.fromDir(dir, 'ffmpeg', 'linux', 'x64'), path.join(dir, 'linux-x64', 'bin', 'ffmpeg'));
+    assert.strictEqual(binaries.fromDir(dir, 'ffmpeg', 'linux', 'arm64'), null, 'another arch is not this one');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('the credits page shows the notices as a page, not as raw Markdown', () => {
   const { render } = require('../scripts/markdown.cjs');
   const html = render('## Title\n\n- one **bold** and `code`\n  more\n\n| a | b |\n| --- | --- |\n| [x](https://e.com) | <script> |\n\n```sh\nrun it\n```');

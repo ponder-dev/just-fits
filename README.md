@@ -227,7 +227,7 @@ The two versions share your settings. A newer version's settings are kept when t
 
 ## Licences
 
-Built with kit 1.1.0, the parts every Just tool shares (the start screen, the
+Built with kit 1.2.0, the parts every Just tool shares (the start screen, the
 run, the footer, the folder intake), from PonderDev's tools workshop. The app's
 licences page and `justfits --describe` (`"kit"`) say the same.
 
@@ -268,7 +268,8 @@ or already there, is checked by the configure line it carries, and refused if
 it was built with `--enable-nonfree`, without `--enable-gpl`, or (for ffmpeg)
 without libx264. If a host moves, drop the binaries in by hand as
 `ffmpeg-darwin-arm64`, `ffprobe-linux-x64`, `ffmpeg-win32-x64.exe` and so on
-(the full list is at the top of `scripts/fetch-ffmpeg.mjs`), then run
+(the full list is at the top of `scripts/fetch-ffmpeg.mjs`; Linux x64 is
+fetched as a shared build, a `linux-x64/` folder with `bin/` and `lib/`), then run
 `node scripts/fetch-ffmpeg.mjs --verify`, which checks them and fetches nothing.
 
 **Apple Silicon** builds come from osxexperts.net, since evermeet publishes

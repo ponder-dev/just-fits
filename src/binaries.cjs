@@ -39,6 +39,10 @@ function fromDir(dir, name, platform = process.platform, arch = process.arch) {
   // The platform-and-arch name says what it is. The older names (an arch alone,
   // or none) do not, and linux and mac both call themselves x64, so one of
   // them is taken only if its own bytes say it is a program for this platform.
+  // A shared build (Linux's) is a folder named for the platform, bin/ with
+  // lib/ beside it, which the programs find their libraries through.
+  const shared = path.join(dir, `${platform}-${arch}`, 'bin', `${name}${exe}`);
+  if (fs.existsSync(shared)) return shared;
   const exact = path.join(dir, `${name}-${platform}-${arch}${exe}`);
   if (fs.existsSync(exact)) return exact;
   for (const candidate of [`${name}-${arch}${exe}`, `${name}${exe}`]) {

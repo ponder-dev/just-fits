@@ -1,4 +1,4 @@
-/* PonderDev kit 1.1.0, built from kit/src. Do not edit: run bin/kit-sync. */
+/* PonderDev kit 1.2.0, built from kit/src. Do not edit: run bin/kit-sync. */
 'use strict';
 /* --- icons.js --- */
 /* kit icons: one set, drawn once, used by name in every Just tool (decided
@@ -287,12 +287,18 @@
     return { lang: w.lang };
   };
 
+  // A tool's own busy may not be readable yet when the footer first asks (its
+  // flag can be declared further down the file), so a throw reads as not busy.
+  const isBusy = () => { try { return Boolean(hooks.busy()); } catch (e) { return false; } };
+
   // Used by the footer: switch, or report a wrong translation.
   Kit.chooseLanguage = function chooseLanguage(code) {
-    if (hooks.busy()) return false;
     if (!W.CODES.includes(code)) return false;
-    writeChoice(code);
+    // The language already shown: nothing to switch and nothing to keep, so
+    // a window that follows the system's language keeps following it.
     if (code === w.lang) return true;
+    if (isBusy()) return false;
+    writeChoice(code);
     if (hooks.keep) { try { hooks.keep(); } catch (e) { /* the switch still goes ahead */ } }
     // Main reloads the window when the tool gives the bridge's call: a page's
     // own reload is a navigation, which a tool that refuses navigation cancels.
@@ -310,7 +316,7 @@
   Kit.reportMistake = function reportMistake() {
     if (hooks.mistake) { try { Promise.resolve(hooks.mistake(w.lang)).catch(() => {}); } catch (e) { /* nothing to open */ } }
   };
-  Kit.languageBusy = () => hooks.busy();
+  Kit.languageBusy = isBusy;
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => Kit.translate());
   else Kit.translate();
@@ -599,28 +605,154 @@
 /* kit part: tabs and the popup menu. Dialogs need no script: a <dialog
  * class="k-dialog"> with showModal() and close().
  *
- *   Kit.tabs(el, [['tools', 'Tools'], ['flows', 'Workflows']], { value, onChange })
+ *   const tabs = Kit.tabs(el, [['tools', 'Tools'], ['flows', 'Workflows']], { value, onChange, panels: { tools: elA, flows: elB } })
+ *   tabs.set('flows'); tabs.value(); tabs.reveal(someErrorEl)
  *   const m = Kit.menu([{ value: 'fade', label: 'Fade', icon: 'layers' }], { value, onPick })
  *   m.openAt(anchorEl)                      // { above: true } opens upwards
  *   items may end with { label, onClick } actions (under a line, not choices)
  */
 (function (Kit) {
-  Kit.tabs = function tabs(root, choices, { value, onChange } = {}) {
+  /*
+   * Tabs: the Tool Belt's pages, and a tool's settings when they will not fit
+   * in one panel (kit 1.2.0: a settings panel never scrolls, because whatever
+   * sits under the fold might as well not exist; a tab says there is more).
+   * Give panels ({ value: element }) and the tabs show one at a time, each
+   * labelled by its tab. The usual tab keys: Left and Right move (and wrap),
+   * Home and End go to the ends; only the open tab is in the Tab order.
+   * reveal(el) opens the tab holding el (an error said in a closed tab).
+   *
+   * A settings row (.k-settings-tabs) in a utility layout splits only when it
+   * has to (decided 2026-12-08: a normal-sized window should not show a box that
+   * is 90% empty): while every panel fits in the window together, the row
+   * hides and the panels show one under the other as one plain panel; when
+   * they would run past the window (a small window, Linux's larger type), the
+   * row comes back and the panels go into its tabs. It looks again whenever
+   * the window or a panel changes size. split: 'always' keeps the tabs (the
+   * studio tools' side, where they read best, does by default); split: 'fit'
+   * asks for the plain panel anywhere. fits() can stand in for the measuring.
+   * The run's card is never a tab: it stays under the main button.
+   */
+  Kit.tabs = function tabs(root, choices, { value, onChange, panels, split, fits } = {}) {
     root.classList.add('k-tabs');
     root.setAttribute('role', 'tablist');
     root.replaceChildren();
-    const set = (v) => { for (const b of root.children) b.setAttribute('aria-selected', String(b.dataset.value === v)); };
+    const base = root.id || 'k-tabs';
+    let current = null;
+    let flat = false;
+    const show = () => {
+      root.hidden = flat;
+      for (const b of root.children) {
+        const on = b.dataset.value === current;
+        b.setAttribute('aria-selected', String(on));
+        b.tabIndex = on ? 0 : -1;
+        const panel = panels && panels[b.dataset.value];
+        if (panel) {
+          panel.hidden = !flat && !on;
+          if (flat) { panel.removeAttribute('role'); panel.removeAttribute('aria-labelledby'); }
+          else { panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', b.id); }
+        }
+      }
+    };
+    const set = (v) => { current = v; show(); };
+    const pick = (v) => { const was = current; set(v); if (v !== was && onChange) onChange(v); };
     for (const [v, label, icon] of choices) {
       const b = document.createElement('button');
       b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.value = v;
+      b.id = `${base}-${v}`;
       if (icon) b.append(Kit.icon(icon));
       b.append(label);
-      b.addEventListener('click', () => { set(v); if (onChange) onChange(v); });
+      b.addEventListener('click', () => pick(v));
+      const panel = panels && panels[v];
+      if (panel) {
+        if (!panel.id) panel.id = `${base}-${v}-panel`;
+        b.setAttribute('aria-controls', panel.id);
+      }
       root.append(b);
     }
+    root.addEventListener('keydown', (e) => {
+      const list = Array.from(root.children);
+      const at = list.indexOf(document.activeElement);
+      if (at < 0) return;
+      let to = -1;
+      if (e.key === 'ArrowRight') to = (at + 1) % list.length;
+      else if (e.key === 'ArrowLeft') to = (at - 1 + list.length) % list.length;
+      else if (e.key === 'Home') to = 0;
+      else if (e.key === 'End') to = list.length - 1;
+      else return;
+      e.preventDefault();
+      list[to].focus();
+      pick(list[to].dataset.value);
+    });
     set(value === undefined ? choices[0][0] : value);
-    return { set };
+
+    // Split only when one plain panel would not fit.
+    const settingsRow = root.classList.contains('k-settings-tabs');
+    const inUtility = Boolean(root.closest && root.closest('.k-utility'));
+    const asNeeded = settingsRow && panels && (split === 'fit' || (split === undefined && inUtility));
+    const refit = () => {
+      if (!asNeeded) return;
+      const was = flat;
+      flat = true; show();
+      const ok = fits ? fits() : fitsInWindow(root);
+      flat = ok; show();
+      if (flat !== was) root.classList.toggle('k-tabs-flat', flat);
+    };
+    if (asNeeded) {
+      refit();
+      let queued = false;
+      const later = () => {
+        if (queued) return;
+        queued = true;
+        // a timer, not an animation frame: a window that is not on screen
+        // gets no frames, and its layout still has to be right when it shows
+        setTimeout(() => { queued = false; refit(); }, 30);
+      };
+      if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', later);
+      if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(later);
+        for (const panel of Object.values(panels)) if (panel) ro.observe(panel);
+        const box = root.closest && root.closest('.k-utility, .k-studio');
+        if (box) ro.observe(box);
+      }
+    }
+    const reveal = (el) => {
+      if (!panels || !el) return false;
+      for (const [v, panel] of Object.entries(panels)) {
+        if (panel && panel.contains(el)) { if (!flat && v !== current) pick(v); return true; }
+      }
+      return false;
+    };
+    return { set, value: () => current, reveal, refit, split: () => !flat };
   };
+
+  // Does the page, with every panel showing, fit the window? Nothing that
+  // holds the row may scroll, leaving out the run's card (it sits under the
+  // main button, after the settings, and comes and goes), and the layout's
+  // main button stays inside the window. A few pixels spare, so a rounding
+  // difference does not flip it back and forth.
+  function fitsInWindow(root) {
+    const doc = root.ownerDocument || document;
+    const page = doc.scrollingElement || doc.documentElement;
+    if (!page || typeof root.getBoundingClientRect !== 'function') return true;
+    const view = doc.defaultView || window;
+    const box = root.closest('.k-utility, .k-studio') || doc.body;
+    const card = box && box.querySelector('.k-run:not([data-state="idle"])');
+    const cardHeight = card ? card.getBoundingClientRect().height : 0;
+    const spare = 4;
+    for (let e = root.parentElement; e; e = e.parentElement) {
+      const isPage = e === page;
+      if (!isPage && !/(auto|scroll)/.test(view.getComputedStyle(e).overflowY)) continue;
+      const extra = card && e.contains(card) ? cardHeight : 0;
+      if (e.scrollHeight - extra > e.clientHeight + 1) return false;
+      if (isPage) break;
+    }
+    const main = box && box.querySelector('.btn-primary.k-action, .k-export .btn-primary');
+    if (main) {
+      const r = main.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > view.innerHeight - spare + 1) return false;
+    }
+    return true;
+  }
 
   Kit.menu = function menu(items, { value, onPick } = {}) {
     const root = document.createElement('div');
@@ -633,7 +765,7 @@
         a.type = 'button'; a.setAttribute('role', 'menuitem'); a.className = 'k-menu-action';
         if (it.icon) a.append(Kit.icon(it.icon));
         a.append(it.label);
-        a.addEventListener('click', () => { close(); it.onClick(); });
+        a.addEventListener('click', () => { close(true); it.onClick(); });
         root.append(a);
         continue;
       }
@@ -644,18 +776,41 @@
       b.append(it.label);
       b.addEventListener('click', () => {
         for (const o of root.querySelectorAll('[role="menuitemradio"]')) o.setAttribute('aria-checked', String(o === b));
-        close(); if (onPick) onPick(it.value);
+        close(true); if (onPick) onPick(it.value);
       });
       root.append(b);
     }
     document.body.append(root);
-    const close = () => { root.hidden = true; };
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    let anchor = null;
+    // Escape closes and hands focus back to the control that opened the menu.
+    const close = (back = false) => {
+      const wasOpen = !root.hidden;
+      root.hidden = true;
+      if (back && wasOpen && anchor && anchor.focus) anchor.focus();
+    };
+    const entries = () => Array.from(root.querySelectorAll('button'));
+    // The usual menu keys: Up and Down move (and wrap), Home and End go to the
+    // ends; Enter and Space press the entry in focus (a button does that itself).
+    root.addEventListener('keydown', (e) => {
+      if (root.hidden) return;
+      const list = entries();
+      const at = list.indexOf(document.activeElement);
+      let to = -1;
+      if (e.key === 'ArrowDown') to = at < 0 ? 0 : (at + 1) % list.length;
+      else if (e.key === 'ArrowUp') to = at < 0 ? list.length - 1 : (at - 1 + list.length) % list.length;
+      else if (e.key === 'Home') to = 0;
+      else if (e.key === 'End') to = list.length - 1;
+      else return;
+      e.preventDefault();
+      if (list[to]) list[to].focus();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(true); });
     document.addEventListener('pointerdown', (e) => { if (!root.hidden && !root.contains(e.target)) close(); });
     return {
       // above: open upwards, for a control at the foot of the window (the footer)
-      openAt(anchor, { above = false } = {}) {
-        const r = anchor.getBoundingClientRect();
+      openAt(from, { above = false } = {}) {
+        anchor = from;
+        const r = from.getBoundingClientRect();
         root.style.setProperty('--x', `${Math.round(Math.min(r.left, innerWidth - 200))}px`);
         root.style.setProperty('--y', `${Math.round(r.bottom + 6)}px`);
         root.hidden = false;
@@ -713,7 +868,9 @@
     root.replaceChildren();
     // onState(state): told whenever the part changes state (idle, working, done, failed);
     // the parent also carries it as data-run-state, so a tool's CSS can follow
-    const setState = (st) => { root.dataset.state = st; if (root.parentElement) root.parentElement.dataset.runState = st; if (o.onState) o.onState(st); };
+    const setState = (st) => {
+      root.dataset.state = st; if (root.parentElement) root.parentElement.dataset.runState = st; if (o.onState) o.onState(st);
+    };
     root.dataset.state = 'idle';
 
     const working = el('section', 'k-run-working');
@@ -903,13 +1060,24 @@
       const lang = document.createElement('button');
       lang.type = 'button'; lang.id = 'language'; lang.className = 'k-footer-lang';
       lang.setAttribute('aria-haspopup', 'menu');
-      lang.title = t('Language');
       const name = (offered.find(([c]) => c === Kit.lang) || offered[0])[1];
       lang.append(Kit.icon('language'), name);
       const items = offered.map(([value, label]) => ({ value, label }));
       if (Kit.machine && Kit.machine()) items.push({ label: t('Machine translated. Spot a mistake?'), onClick: () => Kit.reportMistake() });
       const menu = Kit.menu(items, { value: Kit.lang, onPick: (code) => Kit.chooseLanguage(code) });
-      lang.addEventListener('click', () => { if (!Kit.languageBusy()) menu.openAt(lang, { above: true }); });
+      // While a run is going the language cannot change (the window reloads),
+      // so the button says so: it looks off and its tooltip gives the reason.
+      // aria-disabled, not disabled, so it still takes focus and shows the tooltip.
+      const sync = () => {
+        const blocked = Kit.languageBusy ? Kit.languageBusy() : false;
+        if (blocked) menu.close();
+        lang.setAttribute('aria-disabled', String(blocked));
+        lang.title = blocked ? t('The language can be changed when this has finished.') : t('Language');
+      };
+      lang.addEventListener('click', () => { sync(); if (!Kit.languageBusy()) menu.openAt(lang, { above: true }); });
+      for (const ev of ['pointerenter', 'focus']) lang.addEventListener(ev, sync);
+      const timer = setInterval(() => { if (lang.isConnected) sync(); else clearInterval(timer); }, 500);
+      sync();
       left.append(lang);
     }
     root.append(left, promiseEl, site);
@@ -1054,4 +1222,4 @@
     };
   };
 })(window.Kit = window.Kit || {});
-window.Kit.VERSION = '1.1.0';
+window.Kit.VERSION = '1.2.0';

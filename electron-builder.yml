@@ -91,7 +91,8 @@ linux:
   extraResources:
     - from: vendor/ffmpeg
       to: ffmpeg
-      filter: ["*-linux-*"]
+      # the shared build is a folder, linux-x64/ (bin/ and lib/)
+      filter: ["*-linux-*", "linux-*/**"]
 
 # The AppImage's static runtime (decided 2026-11-20): the older runtime needs
 # libfuse2, which a fresh Ubuntu 24.04 does not have, so the AppImage would not

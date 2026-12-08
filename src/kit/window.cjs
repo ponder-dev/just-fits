@@ -1,4 +1,4 @@
-/* PonderDev kit 1.1.0, built from kit/src. Do not edit: run bin/kit-sync. */
+/* PonderDev kit 1.2.0, built from kit/src. Do not edit: run bin/kit-sync. */
 'use strict';
 /*
  * kit, main side: every Just tool window's frame (decided 2026-11-20).
@@ -110,4 +110,71 @@ function dress(win, platform = process.platform) {
   win.on('page-title-updated', () => { contents.executeJavaScript(PUT).catch(() => {}); });
 }
 
-module.exports = { frame, dress, linuxName, BG, TEXT, HEIGHT, CSS, externalOpened: () => externalOpened.slice() };
+/*
+ * fitCheck (kit 1.2.0, decided 2026-12-08: "If you don't know to scroll, those
+ * options simply don't exist"): for a window test, with a file in and the
+ * settings showing. At each [width, height] it opens every settings tab in
+ * turn (a utility tool's settings show as one panel where they fit, with no
+ * tabs) and fails when
+ *   - a box holding controls scrolls (its own overflow, or the page's): a
+ *     setting is out of sight. Not while a run's card shows: it sits under
+ *     the main button, as it always has, and the tool scrolls it into view
+ *   - the main button (.btn-primary) is not wholly inside the window, or the
+ *     layout's main button (.k-action, or the one in .k-export) shows on no
+ *     settings tab. A button that is spent once a run is over, on purpose (a
+ *     plan already carried out), says so with data-k-spent, where a reviewer
+ *     can see it.
+ * A box that is a list meant to scroll (an archive's entries, a run's queue)
+ * says so with data-k-scrolls on it, where a reviewer can see it. Returns the
+ * problems as lines, empty when it fits; the window is put back to its size.
+ *
+ *   const problems = await fitCheck(win, [[1100, 800], [1100, 640]]);
+ */
+const FIT_PROBE = `(() => {
+  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+  const name = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + [...e.classList].slice(0, 2).map((c) => '.' + c).join('');
+  const out = [];
+  const running = [...document.querySelectorAll('.k-run:not([data-state="idle"])')].some(vis);
+  const boxes = running ? [] : [document.scrollingElement, ...document.querySelectorAll('body *')];
+  for (const e of boxes) {
+    if (!e || e.closest('[data-k-scrolls]') || e.matches('select, textarea, input, [role=menu], [role=listbox], dialog')) continue;
+    const page = e === document.scrollingElement;
+    if (!page && (!/(auto|scroll)/.test(getComputedStyle(e).overflowY) || !vis(e))) continue;
+    const over = e.scrollHeight - e.clientHeight;
+    if (over <= 2) continue;
+    const controls = [...e.querySelectorAll('select, input, textarea, button')].filter((c) => vis(c) && !c.closest('[data-k-scrolls]'));
+    if (!controls.length) continue;
+    out.push((page ? 'the page' : name(e)) + ' scrolls: ' + e.clientHeight + ' of ' + e.scrollHeight + ' pixels in view');
+  }
+  const main = [...document.querySelectorAll('.btn-primary')].filter(vis)[0];
+  if (main) { const r = main.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight + 1) out.push('the main button is out of view (' + Math.round(r.top) + ' to ' + Math.round(r.bottom) + ' of ' + innerHeight + ')'); }
+  else if ([...document.querySelectorAll('.btn-primary.k-action, .k-export .btn-primary')].some((b) => !b.hasAttribute('data-k-spent'))) out.push('no main button shows on this settings tab');
+  return out;
+})()`;
+const TABS = `[...document.querySelectorAll('.k-settings-tabs [role=tab]')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.id)`;
+
+async function fitCheck(win, sizes, { settle = 300 } = {}) {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const run = (code) => win.webContents.executeJavaScript(code);
+  const [w0, h0] = win.getContentSize();
+  const problems = [];
+  try {
+    for (const [w, h] of sizes) {
+      win.setContentSize(w, h);
+      await wait(settle);
+      const tabs = await run(TABS);
+      const before = tabs.length ? await run(`(document.querySelector('.k-settings-tabs [aria-selected="true"]') || {}).id || null`) : null;
+      for (const id of tabs.length ? tabs : [null]) {
+        if (id) { await run(`document.getElementById(${JSON.stringify(id)}).click()`); await wait(80); }
+        for (const line of await run(FIT_PROBE)) problems.push(`${w}x${h}${id ? ' ' + id : ''}: ${line}`);
+      }
+      if (before) await run(`document.getElementById(${JSON.stringify(before)}).click()`);
+    }
+  } finally {
+    win.setContentSize(w0, h0);
+    await wait(settle);
+  }
+  return problems;
+}
+
+module.exports = { frame, dress, linuxName, fitCheck, BG, TEXT, HEIGHT, CSS, externalOpened: () => externalOpened.slice() };

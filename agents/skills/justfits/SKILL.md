@@ -1,6 +1,6 @@
 ---
 name: justfits
-description: Shrink a video, picture or sound file to fit a size limit with Just Fits (`justfits`), PonderDev's free command line and app, so it can be sent on Discord, email, WhatsApp, Signal, Slack and the rest. Use when the user wants to send, share, upload or attach a file that is too big: "make this fit Discord", "compress this video", "it's too big to send", "get this under 50MB", "shrink this clip for Gmail", "make every video in this folder fit". Runs entirely on the user's machine. Covers checking it's installed, picking the target, running it, and checking the result.
+description: "Shrink a video, picture or sound file to fit a size limit with Just Fits (`justfits`), PonderDev's free command line and app, so it can be sent on Discord, email, WhatsApp, Signal, Slack and the rest. Use when the user wants to send, share, upload or attach a file that is too big: \"make this fit Discord\", \"compress this video\", \"it's too big to send\", \"get this under 50MB\", \"shrink this clip for Gmail\", \"make every video in this folder fit\". Runs entirely on the user's machine. Covers checking it's installed, picking the target, running it, and checking the result."
 ---
 
 # Making a file fit with Just Fits

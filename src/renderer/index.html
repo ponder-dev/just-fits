@@ -21,12 +21,20 @@
   <p id="family-hint"></p>
 
   <div id="after" class="after-file">
-    <section class="k-section">
+    <!-- The settings in tabs, so none of them sits under a scroll: one panel
+         shows at a time and the main button stays in view under them. app.js
+         builds the row (Kit.tabs). -->
+    <div id="side-tabs" class="k-settings-tabs"></div>
+
+    <section class="k-section" id="panel-target">
       <div class="k-field">
         <label for="target" data-t>Where is it going</label>
         <select id="target"></select>
         <p class="hint" id="why"></p>
       </div>
+    </section>
+
+    <section class="k-section" id="panel-size" hidden>
       <div class="k-field">
         <label for="custom" data-t>Or aim for a size yourself</label>
         <div class="row">
@@ -34,12 +42,17 @@
           <span class="k-unit">MB</span>
         </div>
       </div>
-      <!-- Only with a folder in: its results go into a new folder beside it
+    </section>
+
+    <section class="k-section" id="panel-save" hidden>
+      <!-- With a folder in: its results go into a new folder beside it
            unless this is ticked (kept through Kit.store). -->
       <div class="k-field" id="where-field" hidden>
         <label class="k-check"><input type="checkbox" id="beside"> <span data-t>Save next to the originals instead</span></label>
         <p class="hint" id="where-hint"></p>
       </div>
+      <!-- With one file in, there is nothing to choose. -->
+      <p class="hint" id="where-file" data-t>The result is saved next to the original.</p>
     </section>
 
     <p class="k-note" id="aim"></p>

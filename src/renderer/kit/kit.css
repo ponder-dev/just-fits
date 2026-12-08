@@ -1,4 +1,4 @@
-/* PonderDev kit 1.1.0, built from kit/src. Do not edit: run bin/kit-sync. */
+/* PonderDev kit 1.2.0, built from kit/src. Do not edit: run bin/kit-sync. */
 /* --- tokens.css --- */
 /* kit tokens: every value a Just tool may use. A tool's own CSS uses these
  * through var(--...) and never a colour, font or radius of its own; the kit
@@ -410,6 +410,13 @@ kbd { font-family: var(--font-mono); font-size: var(--size-sm); padding: 1px 6px
 .k-tabs button { font: inherit; font-weight: var(--weight-strong); padding: 8px 14px; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; display: flex; align-items: center; gap: 6px; }
 .k-tabs button:hover { color: var(--text); }
 .k-tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.k-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px 6px 0 0; }
+/* a tool's settings in tabs (kit 1.2.0): the row heads the panels, which follow straight under it */
+.k-tabs.k-settings-tabs { margin: 0 0 var(--space-3); flex-wrap: wrap; gap: 0; }
+.k-settings-tabs button { padding: 8px 10px; }
+.k-settings-tabs ~ [role="tabpanel"] { margin-bottom: 0; }
+/* while every panel fits, the row hides and the panels show as one (Kit.tabs) */
+.k-tabs[hidden] { display: none; }
 
 /* --- parts/run.css --- */
 /* kit part: what happens under the main button in every Just tool: working,
@@ -528,6 +535,8 @@ li[data-q="failed"] .k-q-note { color: var(--bad); }
 .k-footer button:hover { color: var(--accent); }
 .k-mark { color: var(--text); }
 .k-mark b { font-weight: 700; color: var(--brand); }
+.k-footer-lang[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.k-footer-lang[aria-disabled="true"]:hover { color: var(--muted); }
 
 /* --- parts/family.css --- */
 /* kit part: a family hint: one quiet line pointing to a sibling tool. */
@@ -576,7 +585,8 @@ li[data-q="failed"] .k-q-note { color: var(--bad); }
  *       .k-detail                   the selected item ("This clip")
  *     .k-side                       the side column, var(--side) wide
  *       .k-tray                     "add more here", at the top
- *       .k-side-settings            the .k-sections; scrolls on its own
+ *       .k-side-settings            the .k-sections; in tabs (.k-settings-tabs)
+ *                                   when they do not fit: never scrolls (1.2.0)
  *       .k-export                   the main button and the run part, at the foot
  *
  * The studio fills the window: the main column ends where the side ends, and
@@ -715,6 +725,9 @@ li[data-q="failed"] .k-q-note { color: var(--bad); }
 }
 .k-tray.k-over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
 
+/* Its overflow is a last resort only: since kit 1.2.0 a tool's settings fit at
+   its opening and smallest sizes, in tabs when one panel is too tall, and
+   fitCheck (src/kit/window.cjs) fails a window test where they do not. */
 .k-side-settings {
   flex: 1 1 0;
   min-height: 0;
@@ -726,6 +739,11 @@ li[data-q="failed"] .k-q-note { color: var(--bad); }
   scrollbar-gutter: stable;
 }
 .k-side-settings > .k-section:last-child { margin-bottom: 0; }
+/* While a run's card shows under the export button, the side scrolls as a
+   whole instead of squeezing the settings to a sliver on a short window; the
+   tool scrolls the card into view (decided 2026-12-08: the card is no tab). */
+.k-side:has(.k-export .k-run:not([data-state="idle"])) { overflow-y: auto; }
+.k-side:has(.k-export .k-run:not([data-state="idle"])) .k-side-settings { flex: none; overflow: visible; }
 
 /* The export spot, at the foot of the side in every tool: the estimate, the
    main button, then the run part, then Start again. */

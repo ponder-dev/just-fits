@@ -54,7 +54,7 @@ app.on('window-all-closed', () => {});
 
 app.whenReady().then(async () => {
   // The kit's frame, as main gives every window (the kit check makes sure it does).
-  const { frame, dress } = require('../src/kit/window.cjs');
+  const { frame, dress, fitCheck } = require('../src/kit/window.cjs');
   const win = new BrowserWindow({
     ...frame(),
     width: 720, height: 900, show: false,
@@ -200,6 +200,9 @@ app.whenReady().then(async () => {
     out.state = document.getElementById('run').dataset.state;
     out.title = document.querySelector('#run .k-run-done-title').textContent;
     out.done = seen(document.querySelector('#run .k-run-done'));
+    await new Promise((r) => setTimeout(r, 500));
+    { const r = document.getElementById('run').getBoundingClientRect(), g = document.getElementById('go').getBoundingClientRect();
+      out.card = { under: r.top >= g.bottom - 1, inView: r.bottom <= innerHeight + 1, tab: Boolean(document.querySelector('[data-value="k-run"]')) }; }
     out.reveal = seen(document.getElementById('reveal'));
     out.noteAfter = document.getElementById('aim').textContent;
     document.getElementById('again').click();
@@ -211,6 +214,7 @@ app.whenReady().then(async () => {
   if (landed.name !== 'dot.png' || !/^\d+ (KB|MB) · 1x1$/.test(landed.facts)) problems.push(`file row is wrong: ${landed.name} / ${landed.facts}`);
   if (!landed.target || !landed.go || !landed.aim) problems.push('after a file, the target, the estimate and an enabled Compress should show');
   if (landed.state !== 'done' || !landed.done || landed.title !== 'That already fits.') problems.push(`a file under the limit should say it already fits, saw ${landed.state}: ${landed.title}`);
+  if (!landed.card.under || !landed.card.inView || landed.card.tab) problems.push('after a file run the done card should sit under Compress, wholly in view, with no run tab: ' + JSON.stringify(landed.card));
   if (landed.reveal) problems.push('"Show me the file" shows when no file was made');
   if (landed.noteAfter) problems.push('the estimate stayed above the button beside the done card: ' + landed.noteAfter);
   if (!landed.backToStart) problems.push('Start again did not go back to the start screen');
@@ -346,8 +350,9 @@ app.whenReady().then(async () => {
   execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=64x64',
     '-frames:v', '1', path.join(folder, 'tiny.png')]);
   // A short window (an 800x600 screen leaves about 520 for the page): with a
-  // folder in, the settings run past the fold, and Compress stays in view at
-  // the foot instead of going below it (decided 2026-11-20).
+  // folder in, Compress stays in view at the foot instead of going below it
+  // (decided 2026-11-20). The settings sit in tabs now, so they no longer
+  // run past the fold here, and the page may or may not scroll.
   {
     const was = win.getContentSize();
     const least = win.getMinimumSize();
@@ -364,8 +369,47 @@ app.whenReady().then(async () => {
     })()`);
     win.setMinimumSize(...least);
     win.setContentSize(...was);
-    if (!small.scrolls) problems.push('the short-window check did not make the settings run past the fold: ' + JSON.stringify(small));
     if (small.bottom > small.view || small.top < 0) problems.push('in a short window Compress is out of view: ' + JSON.stringify(small));
+  }
+  // At the opening size the settings are one plain panel with no tabs, and on
+  // the Mac there is room to spare (Linux's type is taller).
+  {
+    win.setContentSize(720, 780);
+    await new Promise((r) => setTimeout(r, 500));
+    const plain = await win.webContents.executeJavaScript(`(() => {
+      const row = document.getElementById('side-tabs'), g = document.getElementById('go').getBoundingClientRect();
+      const panels = ['panel-target', 'panel-size', 'panel-save'].map((id) => { const e = document.getElementById(id); return !e.hidden && e.getBoundingClientRect().height > 0; });
+      return { row: row.hidden || row.getBoundingClientRect().width === 0, panels, spare: Math.round(innerHeight - g.bottom) };
+    })()`);
+    console.log('folder in, opening size: ' + JSON.stringify(plain));
+    if (!plain.row || !plain.panels.every(Boolean)) problems.push('with a folder in at the opening size the settings should be one plain panel: ' + JSON.stringify(plain));
+    if (process.platform === 'darwin' && plain.spare < 180) problems.push('less than 180 pixels spare under Compress at the opening size: ' + plain.spare);
+  }
+  // At the opening size and the smallest height the window allows, with the
+  // folder in, every setting and Compress are in view with nothing to scroll.
+  problems.push(...(await fitCheck(win, [[720, 780], [720, 640]])).map((line) => 'with a folder in, ' + line));
+  // The same after a run: while it works, when it is done, and when it failed,
+  // the card sits under Compress (no tab of its own) and Compress stays in view.
+  {
+    const sizes = [[720, 780], [720, 640]];
+    const rows = JSON.stringify(Array.from({ length: 6 }, (_, i) => ({ name: `clip-${i + 1}.mp4`, state: i < 3 ? 'done' : i === 3 ? 'now' : 'waiting' })));
+    for (const [state, code] of [
+      ['working', `run.working({ what: 'Fitting', count: '4 of 6', fraction: 0.5, file: 'clip-4.mp4' }); run.queue(${rows});`],
+      ['done', `run.done({ title: 'Done. 6 fitted.', detail: '48 MB to 24 MB in 9 seconds', where: 'Saved 6 files in Beach day (fitted)' });`],
+      ['failed', `run.reset(); run.failed('The folder it was saving to is gone.');`],
+    ]) {
+      await win.webContents.executeJavaScript(`(() => { ${code} })()`);
+      await new Promise((r) => setTimeout(r, 200));
+      const card = await win.webContents.executeJavaScript(`(() => {
+        const r = document.getElementById('run').getBoundingClientRect(), g = document.getElementById('go').getBoundingClientRect();
+        return { tab: Boolean(document.querySelector('[data-value="k-run"], [id$="-k-run"]')), under: r.top >= g.bottom - 1 };
+      })()`);
+      if (card.tab) problems.push(`${state}: there is a run tab`);
+      if (!card.under) problems.push(`${state}: the run card is not under Compress`);
+      for (const line of await fitCheck(win, sizes)) problems.push(`${state}, with a folder in, ${line}`);
+    }
+    await win.webContents.executeJavaScript(`run.reset()`);
+    await new Promise((r) => setTimeout(r, 200));
   }
 
   const many = await win.webContents.executeJavaScript(`(async () => { ${seen}
@@ -392,6 +436,9 @@ app.whenReady().then(async () => {
     out.reveal = seen(document.getElementById('reveal'));
     out.revealText = document.getElementById('reveal').textContent;
     out.queueSeen = seen(document.querySelector('#run .k-run-queue'));
+    await new Promise((r) => setTimeout(r, 500));
+    { const r = document.getElementById('run').getBoundingClientRect(), g = document.getElementById('go').getBoundingClientRect();
+      out.card = { under: r.top >= g.bottom - 1, inView: r.bottom <= innerHeight + 1, tab: Boolean(document.querySelector('[data-value="k-run"]')) }; }
     return out;
   })()`);
   const list = (dir) => fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).map((f) => f.split(path.sep).join('/')).sort() : [];
@@ -412,6 +459,7 @@ app.whenReady().then(async () => {
   const rowsOk = many.rows.length === 4 && want.every(([q, name, note], i) => many.rows[i][0] === q && many.rows[i][1] === name && note.test(many.rows[i][2]));
   if (!rowsOk || !many.queueSeen) problems.push('the queue rows are wrong: ' + JSON.stringify(many.rows));
   if (many.title !== 'Done. 2 fitted, 1 already small enough, 1 could not be read or fitted.') problems.push('the folder done line is wrong: ' + many.title);
+  if (!many.card.under || !many.card.inView || many.card.tab) problems.push('after a folder run the done card should sit under Compress, wholly in view, with no run tab: ' + JSON.stringify(many.card));
   if (!/^\d+(\.\d)? (KB|MB) to \d+ KB in \d+ seconds?$/.test(many.detail)) problems.push('the folder detail line is wrong: ' + many.detail);
   // A folder's results go into a new folder beside it, named for what was
   // done, its subfolders mirrored and the folder itself untouched (decided
@@ -425,6 +473,8 @@ app.whenReady().then(async () => {
   const again2 = await win.webContents.executeJavaScript(`(async () => { ${seen}
     document.getElementById('again').click();
     await intake([${JSON.stringify(folder)}]);
+    const saveTab = document.getElementById('side-tabs-save');
+    if (saveTab && saveTab.getBoundingClientRect().width > 0) saveTab.click();
     const out = { field: seen(document.getElementById('where-field')), hint: document.getElementById('where-hint').textContent, ticked: document.getElementById('beside').checked };
     document.getElementById('go').click();
     for (let i = 0; i < 600 && document.getElementById('run').dataset.state !== 'done'; i++) await new Promise((r) => setTimeout(r, 100));

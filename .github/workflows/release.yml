@@ -65,7 +65,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ffmpeg-linux
-          path: vendor/ffmpeg/*-linux-*
+          # The shared build is a folder (linux-x64/, bin/ and lib/); listed as
+          # everything but the other platforms, so the folder keeps its name.
+          path: |
+            vendor/ffmpeg/**
+            !vendor/ffmpeg/*-darwin-*
+            !vendor/ffmpeg/*-win32-*
           if-no-files-found: error
           retention-days: 1
 
@@ -148,7 +153,7 @@ jobs:
       # that cannot be run looks exactly like a missing one.
       - name: Make ffmpeg executable again
         if: runner.os != 'Windows'
-        run: chmod +x vendor/ffmpeg/*
+        run: chmod -R +x vendor/ffmpeg
 
       - name: Decisions and the command-line contract
         run: npm test

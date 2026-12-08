@@ -23,3 +23,7 @@ select option { color: var(--text); }
 #side-tabs[hidden] ~ #panel-target > div > label,
 #side-tabs[hidden] ~ #panel-size > div > label,
 #side-tabs[hidden] ~ #panel-save > div > label { margin-bottom: 6px; }
+/* With one file in, the Save card holds only its hint line, which has no
+   field around it to give it room: pad it the same, or it sits on the card's
+   edge, cut off. */
+#side-tabs[hidden] ~ #panel-save > #where-file { margin: 0; padding: 10px 0; }

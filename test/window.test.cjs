@@ -349,6 +349,20 @@ app.whenReady().then(async () => {
   // already under the target: copied into the results folder as it is
   execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=64x64',
     '-frames:v', '1', path.join(folder, 'tiny.png')]);
+  // One file in, at the opening size: the Save card shows its one line whole,
+  // with room above and below it, not squashed onto the card's edge.
+  {
+    win.setContentSize(720, 780);
+    await new Promise((r) => setTimeout(r, 300));
+    const save = await win.webContents.executeJavaScript(`(async () => {
+      await intake([${JSON.stringify(path.join(folder, 'clip.mp4'))}]);
+      await new Promise((r) => setTimeout(r, 500));
+      const card = document.getElementById('panel-save').getBoundingClientRect();
+      const range = document.createRange(); range.selectNodeContents(document.getElementById('where-file')); const line = range.getBoundingClientRect();
+      return { shown: line.height > 0, above: Math.round(line.top - card.top), below: Math.round(card.bottom - line.bottom) };
+    })()`);
+    if (!save.shown || save.above < 6 || save.below < 6) problems.push('one file in, the Save card does not show its line whole: ' + JSON.stringify(save));
+  }
   // A short window (an 800x600 screen leaves about 520 for the page): with a
   // folder in, Compress stays in view at the foot instead of going below it
   // (decided 2026-11-20). The settings sit in tabs now, so they no longer

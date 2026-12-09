@@ -754,6 +754,8 @@
     return true;
   }
 
+  Kit.fitsInWindow = fitsInWindow;
+
   Kit.menu = function menu(items, { value, onPick } = {}) {
     const root = document.createElement('div');
     root.className = 'k-menu'; root.setAttribute('role', 'menu'); root.hidden = true;

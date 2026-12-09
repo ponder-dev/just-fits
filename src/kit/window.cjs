@@ -117,8 +117,11 @@ function dress(win, platform = process.platform) {
  * turn (a utility tool's settings show as one panel where they fit, with no
  * tabs) and fails when
  *   - a box holding controls scrolls (its own overflow, or the page's): a
- *     setting is out of sight. Not while a run's card shows: it sits under
- *     the main button, as it always has, and the tool scrolls it into view
+ *     setting is out of sight. While a run's card shows, a box that holds the
+ *     card is measured with the card taken out: the card sits under the main
+ *     button and the tool scrolls it into view, so that box may run over by
+ *     the card and no more (the rule fitsInWindow in the kit's tabs keeps).
+ *     Every other box is held to the same rule as when nothing is running
  *   - the main button (.btn-primary) is not wholly inside the window, or the
  *     layout's main button (.k-action, or the one in .k-export) shows on no
  *     settings tab. A button that is spent once a run is over, on purpose (a
@@ -134,17 +137,33 @@ const FIT_PROBE = `(() => {
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
   const name = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + [...e.classList].slice(0, 2).map((c) => '.' + c).join('');
   const out = [];
-  const running = [...document.querySelectorAll('.k-run:not([data-state="idle"])')].some(vis);
-  const boxes = running ? [] : [document.scrollingElement, ...document.querySelectorAll('body *')];
-  for (const e of boxes) {
-    if (!e || e.closest('[data-k-scrolls]') || e.matches('select, textarea, input, [role=menu], [role=listbox], dialog')) continue;
-    const page = e === document.scrollingElement;
-    if (!page && (!/(auto|scroll)/.test(getComputedStyle(e).overflowY) || !vis(e))) continue;
-    const over = e.scrollHeight - e.clientHeight;
-    if (over <= 2) continue;
-    const controls = [...e.querySelectorAll('select, input, textarea, button')].filter((c) => vis(c) && !c.closest('[data-k-scrolls]'));
-    if (!controls.length) continue;
-    out.push((page ? 'the page' : name(e)) + ' scrolls: ' + e.clientHeight + ' of ' + e.scrollHeight + ' pixels in view');
+  const cards = [...document.querySelectorAll('.k-run:not([data-state="idle"])')].filter(vis);
+  const holdsCard = (e) => cards.some((c) => e.contains(c));
+  const boxes = [document.scrollingElement, ...document.querySelectorAll('body *')].filter((e) =>
+    e && !e.closest('[data-k-scrolls]') && !e.matches('select, textarea, input, [role=menu], [role=listbox], dialog') && !cards.some((c) => c.contains(e)));
+  const scan = (list) => {
+    for (const e of list) {
+      const page = e === document.scrollingElement;
+      if (!page && (!/(auto|scroll)/.test(getComputedStyle(e).overflowY) || !vis(e))) continue;
+      const over = e.scrollHeight - e.clientHeight;
+      if (over <= 2) continue;
+      const controls = [...e.querySelectorAll('select, input, textarea, button')].filter((c) => vis(c) && !c.closest('[data-k-scrolls]'));
+      if (!controls.length) continue;
+      out.push((page ? 'the page' : name(e)) + ' scrolls: ' + e.clientHeight + ' of ' + e.scrollHeight + ' pixels in view' + (holdsCard(e) ? ' (with the run card left out)' : ''));
+    }
+  };
+  scan(boxes.filter((e) => !holdsCard(e)));
+  if (cards.length) {
+    // measured in one go and put back before the page can paint
+    const was = cards.map((c) => c.style.getPropertyValue('display'));
+    const priority = cards.map((c) => c.style.getPropertyPriority('display'));
+    const top = document.scrollingElement.scrollTop;
+    for (const c of cards) c.style.setProperty('display', 'none', 'important');
+    try { scan(boxes.filter(holdsCard)); }
+    finally {
+      cards.forEach((c, i) => (was[i] ? c.style.setProperty('display', was[i], priority[i]) : c.style.removeProperty('display')));
+      document.scrollingElement.scrollTop = top;
+    }
   }
   const main = [...document.querySelectorAll('.btn-primary')].filter(vis)[0];
   if (main) { const r = main.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight + 1) out.push('the main button is out of view (' + Math.round(r.top) + ' to ' + Math.round(r.bottom) + ' of ' + innerHeight + ')'); }

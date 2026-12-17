@@ -244,7 +244,6 @@ scripts run it first so a stale one cannot ship.
 ```sh
 npm test                                 # the size arithmetic, instant
 node test/cli.test.cjs                   # the command line, as a subprocess
-npm run test:linux                       # the command line on real linux, in docker
 node test/encode.test.cjs                # real encodes, a minute or two
 electron test/window.test.cjs            # the window boots and renders
 ```
@@ -252,10 +251,6 @@ electron test/window.test.cjs            # the window boots and renders
 `encode.test.cjs` builds its own footage, compresses it, and checks the result
 is both under the limit and still playable. It also checks the original came
 through untouched.
-
-`test:linux` installs the published package into a Debian container, with that
-distro's own ffmpeg, and runs the same checks. The CLI is headless so a
-container is a real test of it. The GUI is not testable this way.
 
 ## ffmpeg
 

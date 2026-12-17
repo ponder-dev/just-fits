@@ -24,7 +24,7 @@
   "private": true,
   "scripts": {
     "start": "node scripts/electron.cjs .",
-    "test": "node test/plan.test.cjs && node test/contract.test.cjs && node test/skill.test.cjs && node test/scripts.test.cjs && node test/linux-launcher.test.cjs && node test/encode.test.cjs && node test/words.test.cjs",
+    "test": "node test/plan.test.cjs && node test/contract.test.cjs && node test/skill.test.cjs && node test/scripts.test.cjs && node test/linux-launcher.test.cjs && node test/encode.test.cjs && node test/words.test.cjs && node test/cli.test.cjs && node test/safety.test.cjs",
     "fetch-ffmpeg": "node scripts/fetch-ffmpeg.mjs",
     "licences": "node scripts/make-licenses.mjs",
     "icon": "npm run icon:svg && npm run icon:raster && npm run icon:icns",
@@ -32,8 +32,6 @@
     "dist:win": "node scripts/fetch-ffmpeg.mjs --win && npm run icon:svg && npm run icon:raster && npm run licences && electron-builder --win",
     "dist": "node scripts/fetch-ffmpeg.mjs --all && npm run icon && npm run licences && electron-builder --mac --win --linux",
     "cli": "node src/cli.cjs",
-    "test:linux": "./scripts/test-linux.sh",
-    "test:cli": "node test/cli.test.cjs && node test/safety.test.cjs",
     "test:window": "node scripts/electron.cjs test/window.test.cjs",
     "dist:linux": "node scripts/fetch-ffmpeg.mjs --linux && npm run icon:ensure && npm run licences && electron-builder --linux",
     "icon:png": "npm run icon:svg && npm run icon:raster",

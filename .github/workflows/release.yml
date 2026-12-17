@@ -155,11 +155,8 @@ jobs:
         if: runner.os != 'Windows'
         run: chmod -R +x vendor/ffmpeg
 
-      - name: Decisions and the command-line contract
+      - name: Decisions, the command line and its contract
         run: npm test
-
-      - name: The command line, end to end
-        run: npm run test:cli
 
       - name: The window, offscreen
         run: ${{ matrix.window }}

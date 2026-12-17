@@ -226,6 +226,20 @@ el('custom').addEventListener('input', (e) => {
   note();
 });
 
+/* --- your turn in a flow ------------------------------------------------- */
+
+// Opened by a flow for one step: handed-in files take the dropped-file path (intake), a bar says
+// where this is, and Done and Skip answer (the kit's turn part). In a flow the results go into the
+// flow's own folder (main makes sure of it, whatever beside says). Outside a flow it does nothing.
+let flowDir = null;
+const belt = Kit.turn({
+  bridge: window.fits.turn,
+  onFiles: (paths, admitted, info) => {
+    if (info && info.workDir) flowDir = info.workDir;
+    intake(paths);
+  },
+});
+
 /* --- picking a file ----------------------------------------------------- */
 
 // Whatever came in, by the picker or a drop: one file goes the way it always
@@ -356,9 +370,10 @@ async function takeMany(paths, g) {
 // Save next to the originals instead: shown only with a folder in, with a
 // line saying where the results go otherwise (the first folder's name).
 function whereField(fromFolder) {
-  el('where-field').hidden = !fromFolder;
-  el('where-file').hidden = Boolean(fromFolder);
-  if (!fromFolder) return;
+  // In a flow the results go into the flow's folder, and the bar says so: neither line applies.
+  el('where-field').hidden = !fromFolder || Boolean(flowDir);
+  el('where-file').hidden = Boolean(fromFolder) || Boolean(flowDir);
+  if (!fromFolder || flowDir) return;
   const name = fromFolder.from.replace(/[\\/]+$/, '').split(/[\\/]/).pop();
   el('beside').checked = settings.get('beside');
   el('where-hint').textContent = el('beside').checked
@@ -405,6 +420,7 @@ function whereText(file) {
   const name = file.slice(cut + 1);
   // A file at the top of a drive or the root keeps its separator: C:\ and /.
   const folder = cut > 0 && !/:$/.test(file.slice(0, cut)) ? file.slice(0, cut) : file.slice(0, cut + 1);
+  if (flowDir) return t('Saved as {name}', { name });
   return folder ? t('Saved as {name}, next to the original in {folder}', { name, folder }) : t('Saved as {name}', { name });
 }
 
@@ -453,7 +469,8 @@ function finished({ title, detail = '', where = '', file = null, folder = false,
 async function compress() {
   if (!chosen || busy) return;
 
-  if (chosen.info.bytes <= targetBytes) {
+  // In a flow a file already small enough is still passed on: main copies it into the flow's folder.
+  if (chosen.info.bytes <= targetBytes && !flowDir) {
     showSingle({ k: 'fits', size: chosen.info.bytes, limit: targetBytes });
     return;
   }
@@ -475,6 +492,11 @@ async function compress() {
   if (!r.ok) {
     // Cancelled: say so, or the window just goes back to how it was.
     showSingle(r.cancelled ? { k: 'stopped' } : { k: 'failed', message: r.message });
+    return;
+  }
+  if (r.copied) {
+    showSingle({ k: 'fits', size: chosen.info.bytes, limit: targetBytes });
+    belt.made(r.path);
     return;
   }
 
@@ -508,6 +530,7 @@ function showSingle(res) {
     return;
   }
 
+  belt.made(res.path);   // in a flow, a result in the flow's folder wakes Done up
   const saved = Math.round((1 - res.bytes / res.before) * 100);
   const title = res.over
     ? t('Got it to {size}, still over the line.', { size: human(res.bytes) })
@@ -641,7 +664,7 @@ async function compressMany() {
     if (!it.info) {
       it.result = 'failed';
       it.state = 'failed';
-    } else if (it.info.bytes <= target && (beside || !it.from)) {
+    } else if (it.info.bytes <= target && (beside || !it.from) && !flowDir) {
       it.result = 'skipped';
       it.state = 'done';
     } else {
@@ -735,6 +758,7 @@ function showMany({ seconds, stoppedAt, target }) {
   const detail = !changed.length ? ''
     : took < 60 ? tn(took, '{before} to {after} in {n} second', '{before} to {after} in {n} seconds', sizes)
       : tn(Math.round(took / 60), '{before} to {after} in {n} minute', '{before} to {after} in {n} minutes', sizes);
+  for (const it of written) belt.made(it.out);   // in a flow, what is in the flow's folder wakes Done up
   const folders = [...new Set(written.map((it) => it.folder).filter(Boolean))];
   const besideCount = written.filter((it) => !it.folder).length;
   const nameOf = (p) => p.split(/[\\/]/).pop();

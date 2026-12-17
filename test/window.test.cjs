@@ -796,6 +796,111 @@ app.whenReady().then(async () => {
     await exec(`window.localStorage.clear()`).catch(() => {});
     tidy(keepDir);
   }
+  // Your turn in a flow (CONTRACT.md section 13). The belt opens the window with --belt-turn <handoff.json>:
+  // a handoff that is not understood leaves the start screen alone; a good one loads the files as if
+  // dropped and shows the bar; the results land in the flow's folder (a file already small enough is
+  // passed on too) and nothing is written beside the originals; Done writes the done file with the
+  // outputs, Skip writes skipped; the bar costs the window nothing.
+  {
+    const belt = require('../src/main.cjs').turn();
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-turn-')));
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const js = (code) => win.webContents.executeJavaScript(code);
+    const until = async (code, ms = 20000) => { for (let n = 0; n < ms / 100; n++) { if (await js(code)) return true; await wait(100); } return false; };
+    const run = path.join(root, 'run');
+    const input = path.join(root, 'in');
+    const flow = (what) => problems.push('turn: ' + what);
+    const handoff = (n, files, extra = {}) => {
+      const work = path.join(run, `turn-${n}`);
+      fs.mkdirSync(work, { recursive: true });
+      const h = { schema: 'ponderdev.turn/1', flow: 'Send the photos', step: n, of: 4, tool: 'justfits', files, address: null, args: [],
+        workDir: work, done: path.join(run, `turn-${n}.done.json`), rest: [{ tool: 'justzip', mode: 'auto' }, { tool: 'justjpeg', mode: 'turn' }], ...extra };
+      const file = path.join(run, `turn-${n}.json`);
+      fs.writeFileSync(file, JSON.stringify(h));
+      return { h, file };
+    };
+    const reopen = async () => { await win.loadFile(path.join(__dirname, '..', 'src', 'renderer', 'index.html')); await wait(900); };
+    const bar = () => js(`(() => { const b = document.querySelector('.k-turn'); if (!b || b.hidden) return null;
+      return { where: b.querySelector('.k-turn-where').textContent, next: b.querySelector('.k-turn-next').textContent,
+        done: b.querySelector('.k-turn-done').disabled, actions: !b.querySelector('.k-turn-actions').hidden,
+        high: Math.round(b.getBoundingClientRect().height) }; })()`);
+    try {
+      fs.mkdirSync(input, { recursive: true });
+      const big = path.join(input, 'big.png');
+      const small = path.join(input, 'small.png');
+      execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1600x1200', '-frames:v', '1', big]);
+      fs.writeFileSync(small, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+      const originals = fs.readdirSync(input).sort().join();
+      const bridgeTurn = await js("(() => { const t = window.fits.turn; return t ? Object.keys(t).sort().join(',') + ':' + Object.values(t).every((f) => typeof f === 'function') : null; })()");
+      if (bridgeTurn !== 'answer,current,onTurn:true') flow('the bridge\'s turn is not answer, current and onTurn: ' + bridgeTurn);
+
+      // 1. Not understood: the app starts as it always did.
+      const bad = handoff(1, [big], { schema: 'ponderdev.turn/9' });
+      if (belt.take(['app', '--belt-turn', bad.file])) flow('a handoff with another schema was taken');
+      if (belt.take(['app', '--belt-turn', path.join(run, 'nothing.json')])) flow('a handoff that is not there was taken');
+      if (belt.take(['app', '--belt-turn'])) flow('a flag with no file was taken');
+      await reopen();
+      if (await bar()) flow('a handoff that was not understood still showed the bar');
+      if (await js(`document.getElementById('start').classList.contains('landed')`)) flow('a handoff that was not understood did not leave the start screen');
+
+      // 2. A good one: two files loaded as if dropped, the bar says where this is.
+      const one = handoff(2, [big, small]);
+      if (!belt.take(['app', '--belt-turn', one.file])) flow('a good handoff was refused');
+      await reopen();
+      if (!(await until(`document.getElementById('start').classList.contains('landed')`))) flow('the handed files did not land');
+      if (await js(`document.querySelector('#start .k-file-name').textContent`) !== '2 files') flow('the handed files landed as ' + await js(`document.querySelector('#start .k-file-name').textContent`));
+      let b = await bar();
+      if (!b || b.where !== 'Step 2 of 4 in Send the photos' || b.next !== 'Next: Just Zip, then 1 more step') flow('the bar says ' + JSON.stringify(b));
+      if (b && (!b.done || !b.actions)) flow('Done was awake before there was a result: ' + JSON.stringify(b));
+      if (b && b.high > 40) flow('the bar is ' + b.high + ' pixels tall, it should be one slim strip');
+      if (await js(`['where-field', 'where-file'].some((id) => !document.getElementById(id).hidden)`)) flow('in a flow the next-to-the-original lines still showed');
+      // the bar costs the window nothing, at both sizes and at its narrowest
+      for (const line of await fitCheck(win, [[720, 780], [720, 640]])) problems.push('in a flow, ' + line);
+      {
+        const least = win.getMinimumSize();
+        win.setMinimumSize(320, 320);
+        try { problems.push(...(await fitCheck(win, [[least[0], least[1]]])).filter((l) => /flow bar/.test(l)).map((l) => `in a flow (smallest): ${l}`)); } finally { win.setMinimumSize(...least); }
+      }
+      // a small limit, so the picture has to be fitted; the small one is passed on as it is
+      await js(`(() => { const c = document.getElementById('custom'); c.value = '0.05'; c.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('go').click(); })()`);
+      if (!(await until(`document.getElementById('run').dataset.state === 'done' || document.getElementById('run').dataset.state === 'failed'`, 60000))) flow('the run did not finish');
+      const made = fs.readdirSync(one.h.workDir).sort();
+      if (made.length !== 2 || !made.every((f) => /-fits\./.test(f))) flow('the flow\'s folder holds ' + JSON.stringify(made));
+      if (fs.readdirSync(input).sort().join() !== originals) flow('something was written beside the originals: ' + fs.readdirSync(input).join());
+      b = await bar();
+      if (!b || b.done) flow('Done did not wake up after the run: ' + JSON.stringify(b));
+      if (fs.existsSync(one.h.done)) flow('the done file was written before Done was pressed');
+      await js(`document.querySelector('.k-turn-done').click()`);
+      if (!(await until(`/carries on/.test(document.querySelector('.k-turn-next').textContent)`, 10000))) flow('the bar did not say the flow carries on');
+      const o = fs.existsSync(one.h.done) ? JSON.parse(fs.readFileSync(one.h.done, 'utf8')) : null;
+      if (!o || o.schema !== 'ponderdev.turn-done/1' || o.status !== 'done' || o.outputs.length !== 2 || !o.outputs.every((f) => f.startsWith(one.h.workDir + path.sep))) flow('the done file says ' + JSON.stringify(o));
+      if (fs.readdirSync(run).some((f) => f.endsWith('.tmp'))) flow('a .tmp file was left by the done file');
+      if (belt.active) flow('the turn is still open after Done');
+
+      // 3. One file, and Skip: nothing carried, nothing left in the folder.
+      const two = handoff(3, [small]);
+      if (!belt.take(['app', '--belt-turn', two.file])) flow('the second handoff was refused');
+      await reopen();
+      if (!(await until(`document.getElementById('start').classList.contains('landed')`))) flow('the single handed file did not land');
+      b = await bar();
+      if (!b || b.where !== 'Step 3 of 4 in Send the photos') flow('the second bar says ' + JSON.stringify(b));
+      // a single file already small enough is still passed on, into the flow's folder
+      await js(`document.getElementById('go').click()`);
+      if (!(await until(`document.getElementById('run').dataset.state === 'done'`, 30000))) flow('the single run did not finish');
+      if (fs.readdirSync(two.h.workDir).length !== 1) flow('a file already small enough was not passed on into the flow\'s folder: ' + JSON.stringify(fs.readdirSync(two.h.workDir)));
+      b = await bar();
+      if (!b || b.done) flow('Done did not wake up for a file passed on as it was: ' + JSON.stringify(b));
+      for (const f of fs.readdirSync(two.h.workDir)) fs.rmSync(path.join(two.h.workDir, f));
+      await js(`document.querySelector('.k-turn-skip').click()`);
+      if (!(await until(`/carries on/.test(document.querySelector('.k-turn-next').textContent)`, 10000))) flow('Skip did not say the flow carries on');
+      const sk = fs.existsSync(two.h.done) ? JSON.parse(fs.readFileSync(two.h.done, 'utf8')) : null;
+      if (!sk || sk.status !== 'skipped' || sk.outputs.length) flow('Skip wrote ' + JSON.stringify(sk));
+    } catch (err) {
+      flow(err.stack || String(err));
+    } finally {
+      tidy(root);
+    }
+  }
   try {
     await win.webContents.executeJavaScript(`window.localStorage.clear()`);
     await win.webContents.executeJavaScript(`document.getElementById('language').click()`);
@@ -822,4 +927,4 @@ app.whenReady().then(async () => {
   app.exit(problems.length ? 1 : 0);
 });
 
-setTimeout(() => { console.error('timed out'); app.exit(2); }, 90000);
+setTimeout(() => { console.error('timed out'); app.exit(2); }, 150000);

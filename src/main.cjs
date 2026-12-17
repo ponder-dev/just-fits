@@ -38,6 +38,8 @@ const { scan, places, others } = require('./scan.cjs');
 const { language } = require('./kit/lang.cjs');
 const { offerMenuEntry } = require('./kit/desktop.cjs');
 const { family } = require('./kit/family.cjs');
+// Your turn in a flow (CONTRACT.md section 13): the belt opens this window with files handed in.
+const { create: createTurn } = require('./kit/turn.cjs');
 const words = language({
   ipcMain, shell,
   strings: require('./renderer/strings.js'),
@@ -49,6 +51,8 @@ plan.useWords(words);
 family({ ipcMain, shell });
 
 let win = null;
+// The flow the window was opened for, if any (set in registerHandlers, before the first window).
+let beltTurn = null;
 let ctl = null;
 let licenceWindow = null;
 
@@ -85,7 +89,17 @@ function binary(name) {
 const gathered = new Map();
 let placing = null;
 
-function registerHandlers() {
+function registerHandlers({ argv = process.argv } = {}) {
+  // Read before the first window is made. The handed-in files go through the page's own intake (the
+  // same door a dropped file takes, which asks 'gather' below), so admitting them here is only
+  // naming them. Once Done or Skip is answered the window closes itself (a test keeps it open).
+  beltTurn = createTurn({
+    app, ipcMain, tool: 'justfits', argv,
+    admit: (paths) => paths,
+    getWindow: () => win,
+    afterAnswer: () => { if (process.env.JUST_TEST_NO_WINDOW !== '1') setTimeout(() => app.quit(), 1500); },
+  });
+
   ipcMain.handle('targets', () => plan.targets());
 
   ipcMain.handle('probe', async (_e, file) => {
@@ -114,6 +128,7 @@ function registerHandlers() {
   // main's own record from gather, never the page's word.
   ipcMain.handle('fit', async (_e, { file, targetBytes, beside, run }) => {
     ctl = engine.control();
+    const flowDir = beltTurn ? beltTurn.workDir : null;
     const onProgress = (p) => {
       if (win && !win.isDestroyed()) win.webContents.send('progress', p);
     };
@@ -122,6 +137,10 @@ function registerHandlers() {
       const info = await engine.probe(binary('ffprobe'), file);
       if (!placing || placing.run !== run || placing.beside !== Boolean(beside)) placing = { run, beside: Boolean(beside), place: places({ beside }) };
       where = placing.place({ path: path.resolve(file), from: gathered.get(path.resolve(file)) || null });
+      // In a flow every result goes into the flow's folder, whatever the page asked for.
+      // The folder is given as the results folder, so a file already small enough is copied in
+      // as it is and the next step still gets it; it is never tidied away (see below).
+      if (flowDir) where = { outDir: flowDir, suffix: undefined, folder: flowDir };
       if (where.outDir) await fs.promises.mkdir(where.outDir, { recursive: true });
       // Already small enough, in a folder's results folder: copied in under its
       // -fits name, so the results folder holds the whole folder (decided 2026-11-20).
@@ -136,7 +155,7 @@ function registerHandlers() {
     } catch (err) {
       // Stopped or failed: a results folder made for this file and left empty
       // goes again, up to the results folder itself, so nothing empty is left.
-      if (where && where.folder) {
+      if (where && where.folder && where.folder !== flowDir) {
         for (let dir = where.outDir; dir.startsWith(where.folder); dir = path.dirname(dir)) {
           try { await fs.promises.rmdir(dir); } catch { break; }
           if (dir === where.folder) break;
@@ -297,4 +316,4 @@ function registerHandlers() {
     });
   }
 
-  module.exports = { registerHandlers, binary, probeMessage, probeCode };
+  module.exports = { registerHandlers, binary, probeMessage, probeCode, turn: () => beltTurn };

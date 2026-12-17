@@ -31,6 +31,16 @@ contextBridge.exposeInMainWorld('fits', {
   // File.path was removed in Electron 32. Dropped files have to be resolved
   // through webUtils now, which only exists on this side of the bridge.
   pathFor: (file) => webUtils.getPathForFile(file),
+  // Your turn in a flow (the kit's, kit/turn.cjs): the flow this window was opened for, and the answer.
+  turn: {
+    current: () => ipcRenderer.invoke('kit:turn-current'),
+    answer: (a) => ipcRenderer.invoke('kit:turn-answer', a),
+    onTurn: (cb) => {
+      const handler = (_e, info) => cb(info);
+      ipcRenderer.on('kit:turn', handler);
+      return () => ipcRenderer.removeListener('kit:turn', handler);
+    },
+  },
   onProgress: (fn) => ipcRenderer.on('progress', (_e, p) => fn(p)),
   // The window's language (the kit's, kit/lang.cjs): telling main which one
   // the page is in, so its messages follow, and opening the tool's own issue

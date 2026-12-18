@@ -244,14 +244,20 @@ const belt = Kit.turn({
 
 // Whatever came in, by the picker or a drop: one file goes the way it always
 // has (take), and several files or a folder become a batch (takeMany).
+// What was last given to intake, and, when it was refused, the same list kept
+// so a language switch can ask again and say the refusal in the new language.
+let attempt = null;
+let refused = null;
 async function intake(paths) {
   if (busy) return;
   paths = paths.filter(Boolean);
+  attempt = paths;
   // No path at all (a drop from somewhere that is not a file on disk): take
   // says so in its own words.
   if (!paths.length) return take('');
   const g = await window.fits.gather(paths);
   taken = paths;
+  refused = null;
   if (g.single) return take(paths[0]);
   return takeMany(paths, g);
 }
@@ -273,6 +279,7 @@ async function take(filePath) {
   if (!r.ok) {
     chosen = null;
     taken = null;
+    refused = attempt;
     // Back to the start, so the previous file's name is not left beside an
     // error about another; the reason goes under the drop zone.
     start.reset();
@@ -324,6 +331,7 @@ async function takeMany(paths, g) {
   const zipHint = () => familyHint.show('justzip', t('To send them as one file, try Just Zip.'));
   if (!g.files.length) {
     taken = null;
+    refused = attempt;
     start.reset();
     note();
     veilSay();
@@ -546,7 +554,7 @@ function showSingle(res) {
   // Sound has no frame to describe: how long it is and what it was made at.
   if (res.plan && res.kind === 'audio') {
     if (res.duration) bits.push(clock(res.duration));
-    if (res.plan.audioKbps) bits.push(t('{kbps}k audio', { kbps: res.plan.audioKbps }));
+    if (res.plan.audioKbps) bits.push(t('{kbps} kbps', { kbps: res.plan.audioKbps }));
   }
   if (res.attempts > 1) bits.push(tn(res.attempts, '{n} attempt', '{n} attempts'));
   // The plan knew when the target was too small for the length; say it here
@@ -822,7 +830,7 @@ function keepForSwitch() {
         };
       }
     }
-  }
+  } else if (refused) carry.refused = refused;
   settings.set('carry', carry);
 }
 
@@ -837,6 +845,12 @@ async function restore() {
   await drawTargets();
   try {
     if (carry && Number.isInteger(carry.runNo) && carry.runNo > runNo) runNo = carry.runNo;
+    // A file that was refused: asked again, so the same reason is said in the
+    // new language. Nothing is put back but the reason.
+    if (carry && Array.isArray(carry.refused) && Date.now() - carry.at < KEPT_FOR) {
+      await intake(carry.refused.map(String));
+      return;
+    }
     if (!carry || !Array.isArray(carry.paths) || !carry.paths.length || !(Date.now() - carry.at < KEPT_FOR)) return;
     const target = TARGETS.find((x) => x.id === carry.target);
     if (target) {

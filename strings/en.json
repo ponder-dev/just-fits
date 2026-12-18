@@ -1,7 +1,7 @@
 {
   "{before} to {after}": {
     "where": [
-      "src/renderer/app.js:585"
+      "src/renderer/app.js:593"
     ],
     "context": [
       "if (it.result === 'fitted') return t('{before} to {after}', { before: human(it.before), after: human(it.after) });"
@@ -9,7 +9,7 @@
   },
   "{before} to {after} in {n} minute|{before} to {after} in {n} minutes": {
     "where": [
-      "src/renderer/app.js:760"
+      "src/renderer/app.js:768"
     ],
     "context": [
       ": tn(Math.round(took / 60), '{before} to {after} in {n} minute', '{before} to {after} in {n} minutes', sizes);"
@@ -17,25 +17,31 @@
   },
   "{before} to {after} in {n} second|{before} to {after} in {n} seconds": {
     "where": [
-      "src/renderer/app.js:759"
+      "src/renderer/app.js:767"
     ],
     "context": [
       ": took < 60 ? tn(took, '{before} to {after} in {n} second', '{before} to {after} in {n} seconds', sizes)"
     ]
   },
-  "{kbps}k audio": {
+  "{kbps} kbps": {
     "where": [
-      "src/renderer/app.js:544",
-      "src/renderer/app.js:549"
+      "src/renderer/app.js:557"
     ],
     "context": [
-      "if (res.plan.audioKbps) bits.push(t('{kbps}k audio', { kbps: res.plan.audioKbps }));",
+      "if (res.plan.audioKbps) bits.push(t('{kbps} kbps', { kbps: res.plan.audioKbps }));"
+    ]
+  },
+  "{kbps}k audio": {
+    "where": [
+      "src/renderer/app.js:552"
+    ],
+    "context": [
       "if (res.plan.audioKbps) bits.push(t('{kbps}k audio', { kbps: res.plan.audioKbps }));"
     ]
   },
   "{kbps}k video": {
     "where": [
-      "src/renderer/app.js:543"
+      "src/renderer/app.js:551"
     ],
     "context": [
       "bits.push(t('{kbps}k video', { kbps: res.plan.videoKbps }));"
@@ -51,7 +57,7 @@
   },
   "{n} already small enough|{n} already small enough": {
     "where": [
-      "src/renderer/app.js:741"
+      "src/renderer/app.js:749"
     ],
     "context": [
       "if (skipped) parts.push(tn(skipped, '{n} already small enough', '{n} already small enough'));"
@@ -59,7 +65,7 @@
   },
   "{n} attempt|{n} attempts": {
     "where": [
-      "src/renderer/app.js:551"
+      "src/renderer/app.js:559"
     ],
     "context": [
       "if (res.attempts > 1) bits.push(tn(res.attempts, '{n} attempt', '{n} attempts'));"
@@ -67,7 +73,7 @@
   },
   "{n} could not be read or fitted|{n} could not be read or fitted": {
     "where": [
-      "src/renderer/app.js:743"
+      "src/renderer/app.js:751"
     ],
     "context": [
       "if (failed) parts.push(tn(failed, '{n} could not be read or fitted', '{n} could not be read or fitted'));"
@@ -75,7 +81,7 @@
   },
   "{n} could not get under {limit}|{n} could not get under {limit}": {
     "where": [
-      "src/renderer/app.js:742"
+      "src/renderer/app.js:750"
     ],
     "context": [
       "if (over) parts.push(tn(over, '{n} could not get under {limit}', '{n} could not get under {limit}', { limit: human(target) }));"
@@ -83,7 +89,7 @@
   },
   "{n} fitted|{n} fitted": {
     "where": [
-      "src/renderer/app.js:740"
+      "src/renderer/app.js:748"
     ],
     "context": [
       "if (fitted || (!skipped && !over && !failed)) parts.push(tn(fitted, '{n} fitted', '{n} fitted'));"
@@ -91,7 +97,7 @@
   },
   "{n} it cannot read|{n} it cannot read": {
     "where": [
-      "src/renderer/app.js:355"
+      "src/renderer/app.js:363"
     ],
     "context": [
       "unreadable && tn(unreadable, '{n} it cannot read', '{n} it cannot read'),"
@@ -99,7 +105,7 @@
   },
   "{n} picture|{n} pictures": {
     "where": [
-      "src/renderer/app.js:353"
+      "src/renderer/app.js:361"
     ],
     "context": [
       "pictures && tn(pictures, '{n} picture', '{n} pictures'),"
@@ -107,7 +113,7 @@
   },
   "{n} sound file|{n} sound files": {
     "where": [
-      "src/renderer/app.js:354"
+      "src/renderer/app.js:362"
     ],
     "context": [
       "sounds && tn(sounds, '{n} sound file', '{n} sound files'),"
@@ -115,7 +121,7 @@
   },
   "{n} video|{n} videos": {
     "where": [
-      "src/renderer/app.js:352"
+      "src/renderer/app.js:360"
     ],
     "context": [
       "videos && tn(videos, '{n} video', '{n} videos'),"
@@ -139,7 +145,7 @@
   },
   "{size}, under the {limit} limit. Nothing to do.": {
     "where": [
-      "src/renderer/app.js:518"
+      "src/renderer/app.js:526"
     ],
     "context": [
       "detail: t('{size}, under the {limit} limit. Nothing to do.', { size: human(res.size), limit: human(res.limit) }),"
@@ -147,7 +153,7 @@
   },
   "{stage}, attempt {n}, aiming lower": {
     "where": [
-      "src/renderer/app.js:451"
+      "src/renderer/app.js:459"
     ],
     "context": [
       "what: p.attempt > 0 ? t('{stage}, attempt {n}, aiming lower', { stage: p.stage, n: p.attempt + 1 }) : p.stage,"
@@ -171,7 +177,7 @@
   },
   "Already small enough": {
     "where": [
-      "src/renderer/app.js:583"
+      "src/renderer/app.js:591"
     ],
     "context": [
       "if (it.result === 'skipped') return it.copied ? t('Already small enough, copied in') : t('Already small enough');"
@@ -179,7 +185,7 @@
   },
   "Already small enough, copied in": {
     "where": [
-      "src/renderer/app.js:583"
+      "src/renderer/app.js:591"
     ],
     "context": [
       "if (it.result === 'skipped') return it.copied ? t('Already small enough, copied in') : t('Already small enough');"
@@ -187,7 +193,7 @@
   },
   "An animated WebP, which it cannot shrink": {
     "where": [
-      "src/renderer/app.js:630"
+      "src/renderer/app.js:638"
     ],
     "context": [
       "if (code === 'animated-webp') return t('An animated WebP, which it cannot shrink');"
@@ -235,7 +241,7 @@
   },
   "Could not get under {limit}, got to {size}": {
     "where": [
-      "src/renderer/app.js:584"
+      "src/renderer/app.js:592"
     ],
     "context": [
       "if (it.result === 'over') return t('Could not get under {limit}, got to {size}', { limit: human(it.limit), size: human(it.after) });"
@@ -253,7 +259,7 @@
   },
   "Could not tell where that file is. Try \"Choose a file\" instead.": {
     "where": [
-      "src/renderer/app.js:272"
+      "src/renderer/app.js:278"
     ],
     "context": [
       ": { ok: false, message: t('Could not tell where that file is. Try \"Choose a file\" instead.') };"
@@ -277,7 +283,7 @@
   },
   "Done. {before} to {after}, {percent}% smaller.": {
     "where": [
-      "src/renderer/app.js:537"
+      "src/renderer/app.js:545"
     ],
     "context": [
       ": t('Done. {before} to {after}, {percent}% smaller.', { before: human(res.before), after: human(res.bytes), percent: saved });"
@@ -285,7 +291,7 @@
   },
   "Done. {results}.": {
     "where": [
-      "src/renderer/app.js:749"
+      "src/renderer/app.js:757"
     ],
     "context": [
       "else title = t('Done. {results}.', { results });"
@@ -311,7 +317,7 @@
   },
   "Each one is saved beside its original, as name-fits.": {
     "where": [
-      "src/renderer/app.js:380"
+      "src/renderer/app.js:388"
     ],
     "context": [
       "? t('Each one is saved beside its original, as name-fits.')"
@@ -329,7 +335,7 @@
   },
   "Fitting {at} of {total}": {
     "where": [
-      "src/renderer/app.js:617"
+      "src/renderer/app.js:625"
     ],
     "context": [
       ": t('Fitting {at} of {total}', at),"
@@ -337,7 +343,7 @@
   },
   "Fitting {at} of {total}, attempt {n}": {
     "where": [
-      "src/renderer/app.js:616"
+      "src/renderer/app.js:624"
     ],
     "context": [
       ": p && p.attempt > 0 ? t('Fitting {at} of {total}, attempt {n}', { ...at, n: p.attempt + 1 })"
@@ -345,7 +351,7 @@
   },
   "Got it to {size}, still over the line.": {
     "where": [
-      "src/renderer/app.js:536"
+      "src/renderer/app.js:544"
     ],
     "context": [
       "? t('Got it to {size}, still over the line.', { size: human(res.bytes) })"
@@ -353,7 +359,7 @@
   },
   "It already fits under {limit}.|All {n} already fit under {limit}.": {
     "where": [
-      "src/renderer/app.js:748"
+      "src/renderer/app.js:756"
     ],
     "context": [
       "else if (skipped === items.length) title = tn(items.length, 'It already fits under {limit}.', 'All {n} already fit under {limit}.', { limit: human(target) });"
@@ -361,7 +367,7 @@
   },
   "It was moved or deleted": {
     "where": [
-      "src/renderer/app.js:631"
+      "src/renderer/app.js:639"
     ],
     "context": [
       "if (code === 'missing') return t('It was moved or deleted');"
@@ -377,7 +383,7 @@
   },
   "Just Fits shrinks videos, pictures and sound. To send this as it is, Just Zip packs it into one file.": {
     "where": [
-      "src/renderer/app.js:285"
+      "src/renderer/app.js:292"
     ],
     "context": [
       "familyHint.show('justzip', t('Just Fits shrinks videos, pictures and sound. To send this as it is, Just Zip packs it into one file.'));"
@@ -415,7 +421,7 @@
   },
   "Need it as a JPEG instead?": {
     "where": [
-      "src/renderer/app.js:293"
+      "src/renderer/app.js:300"
     ],
     "context": [
       "if (Kit.kindOf(filePath) === 'heic') familyHint.show('justjpeg', t('Need it as a JPEG instead?'));"
@@ -423,7 +429,7 @@
   },
   "Not a video, picture or sound file Just Fits can read": {
     "where": [
-      "src/renderer/app.js:629"
+      "src/renderer/app.js:637"
     ],
     "context": [
       "if (code === 'unreadable') return t('Not a video, picture or sound file Just Fits can read');"
@@ -447,7 +453,7 @@
   },
   "Saved {n} file in {folder}, {beside}|Saved {n} files in {folder}, {beside}": {
     "where": [
-      "src/renderer/app.js:771"
+      "src/renderer/app.js:779"
     ],
     "context": [
       "where = tn(written.length - besideCount, 'Saved {n} file in {folder}, {beside}', 'Saved {n} files in {folder}, {beside}', {"
@@ -471,7 +477,7 @@
   },
   "Stopped after {done} of {total}. {results}.": {
     "where": [
-      "src/renderer/app.js:747"
+      "src/renderer/app.js:755"
     ],
     "context": [
       "else if (stoppedAt !== null) title = t('Stopped after {done} of {total}. {results}.', { done: tried, total: items.length, results });"
@@ -479,7 +485,7 @@
   },
   "Stopped part way, nothing kept": {
     "where": [
-      "src/renderer/app.js:580"
+      "src/renderer/app.js:588"
     ],
     "context": [
       "if (it.mark === 'part') return t('Stopped part way, nothing kept');"
@@ -495,7 +501,7 @@
   },
   "That already fits.": {
     "where": [
-      "src/renderer/app.js:517"
+      "src/renderer/app.js:525"
     ],
     "context": [
       "title: t('That already fits.'),"
@@ -503,7 +509,7 @@
   },
   "The file could not be fitted. The list says why.|None of the {n} files could be fitted. The list says why for each.": {
     "where": [
-      "src/renderer/app.js:731"
+      "src/renderer/app.js:739"
     ],
     "context": [
       "run.failed(tn(items.length, 'The file could not be fitted. The list says why.', 'None of the {n} files could be fitted. The list says why for each.'));"
@@ -527,7 +533,7 @@
   },
   "There are no videos or pictures in {name}.": {
     "where": [
-      "src/renderer/app.js:332"
+      "src/renderer/app.js:340"
     ],
     "context": [
       ": t('There are no videos or pictures in {name}.', { name: label }));"
@@ -601,7 +607,7 @@
   },
   "To send them as one file, try Just Zip.": {
     "where": [
-      "src/renderer/app.js:324"
+      "src/renderer/app.js:331"
     ],
     "context": [
       "const zipHint = () => familyHint.show('justzip', t('To send them as one file, try Just Zip.'));"

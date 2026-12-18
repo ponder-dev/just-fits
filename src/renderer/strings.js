@@ -222,6 +222,7 @@
    "many": "De {before} a {after} en {n} segundos",
    "other": "De {before} a {after} en {n} segundos"
   },
+  "{kbps} kbps": "{kbps} kbps",
   "{kbps}k audio": "audio a {kbps}k",
   "{kbps}k video": "vídeo a {kbps}k",
   "{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.": "Límite de {limit}MB, pero la codificación base64 añade un 37 % durante el envío, así que el archivo tiene que ser más pequeño.",
@@ -567,6 +568,7 @@
    "many": "{before} para {after} em {n} segundos",
    "other": "{before} para {after} em {n} segundos"
   },
+  "{kbps} kbps": "{kbps} kbps",
   "{kbps}k audio": "áudio de {kbps}k",
   "{kbps}k video": "vídeo de {kbps}k",
   "{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.": "Limite de {limit}MB, mas a codificação base64 aumenta cerca de 37% no envio, então o arquivo precisa ser menor que isso.",
@@ -912,6 +914,7 @@
    "many": "De {before} à {after} en {n} secondes",
    "other": "De {before} à {after} en {n} secondes"
   },
+  "{kbps} kbps": "{kbps} kb/s",
   "{kbps}k audio": "audio à {kbps} kb/s",
   "{kbps}k video": "vidéo à {kbps} kb/s",
   "{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.": "Limite de {limit} Mo, mais l'encodage base64 ajoute environ 37 % pendant l'envoi : le fichier doit donc être plus petit.",
@@ -1241,6 +1244,7 @@
    "one": "{before} auf {after} in {n} Sekunde",
    "other": "{before} auf {after} in {n} Sekunden"
   },
+  "{kbps} kbps": "{kbps} kbit/s",
   "{kbps}k audio": "{kbps}k Audio",
   "{kbps}k video": "{kbps}k Video",
   "{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.": "Limit von {limit} MB, aber die Base64-Kodierung fügt bei der Übertragung etwa 37 % hinzu, daher muss die Datei kleiner sein.",
@@ -1542,6 +1546,7 @@
   "{before} to {after} in {n} second|{before} to {after} in {n} seconds": {
    "other": "{before} → {after}（{n}秒）"
   },
+  "{kbps} kbps": "{kbps} kbps",
   "{kbps}k audio": "音声 {kbps}k",
   "{kbps}k video": "映像 {kbps}k",
   "{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.": "上限は{limit}MBですが、送信時にbase64エンコードで約37%増えるため、ファイルはそれより小さくする必要があります。",

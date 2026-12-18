@@ -666,10 +666,10 @@ app.whenReady().then(async () => {
   if (/NaN|undefined|null|x0|fps/.test(sound.facts + sound.detail)) problems.push('a sound file showed a frame or a broken number: ' + sound.facts + ' / ' + sound.detail);
   if (sound.hint) problems.push('a sound file came in with a family hint');
   if (sound.state !== 'done' || !/^Done\. .* to .*, \d+% smaller\.$/.test(sound.title)) problems.push('a sound file should reach done: ' + JSON.stringify(sound));
-  if (!/^0:10 · \d+k audio$/.test(sound.detail)) problems.push('the done card should give the length and the bitrate: ' + sound.detail);
+  if (!/^0:10 · \d+ kbps$/.test(sound.detail)) problems.push('the done card should give the length and the bitrate in kbps: ' + sound.detail);
   if (!/^Saved as song-fits\.m4a, next to the original in /.test(sound.where) || !sound.reveal) problems.push('the done card should name song-fits.m4a: ' + sound.where);
   if (!fs.existsSync(path.join(soundDir, 'song-fits.m4a'))) problems.push('no song-fits.m4a was written');
-  console.log(`${sound.state === 'done' && /^0:10 · \d+k audio$/.test(sound.detail) ? 'ok' : 'not ok'} - a sound file comes in with its length, is fitted to an m4a, and reaches done`);
+  console.log(`${sound.state === 'done' && /^0:10 · \d+ kbps$/.test(sound.detail) ? 'ok' : 'not ok'} - a sound file comes in with its length, is fitted to an m4a, and reaches done`);
   tidy(soundDir);
 
   // The Done card says where the output went, since there is no Save window.
@@ -790,6 +790,18 @@ app.whenReady().then(async () => {
     await pick('es');
     const gone = await look();
     if (gone.landed || gone.state !== 'idle') problems.push('a file that has gone should leave the start screen after a switch: ' + JSON.stringify([gone.landed, gone.state]));
+
+    // A file that was refused keeps its message across a switch, said again in the new language.
+    const notMedia = path.join(keepDir, 'notes.txt');
+    fs.writeFileSync(notMedia, 'not a picture or a video');
+    const refusal = () => exec(`(document.querySelector('#start .k-error') || {}).textContent || ''`);
+    await exec(`intake([${JSON.stringify(notMedia)}])`);
+    await new Promise((r) => setTimeout(r, 800));
+    const refusedEs = await refusal();
+    await pick('en');
+    const refusedEn = await refusal();
+    if (!refusedEs) problems.push('refusal setup: no message for a file that is not media');
+    if (!refusedEn || refusedEn === refusedEs) problems.push('a refused file lost its message across a language switch: ' + JSON.stringify([refusedEs, refusedEn]));
   } catch (err) {
     problems.push('language switch keeps the work: ' + (err && err.stack || err));
   } finally {

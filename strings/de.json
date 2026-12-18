@@ -2,8 +2,8 @@
   "_about": {
     "language": "German",
     "machine": true,
-    "date": "2026-12-08",
-    "run": 66,
+    "date": "2026-12-18",
+    "run": 104,
     "glossary": 2,
     "note": "Machine translated, checked back by a second reading. Corrections welcome."
   },
@@ -16,6 +16,7 @@
     "one": "{before} auf {after} in {n} Sekunde",
     "other": "{before} auf {after} in {n} Sekunden"
   },
+  "{kbps} kbps": "{kbps} kbit/s",
   "{kbps}k audio": "{kbps}k Audio",
   "{kbps}k video": "{kbps}k Video",
   "{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.": "Limit von {limit} MB, aber die Base64-Kodierung fügt bei der Übertragung etwa 37 % hinzu, daher muss die Datei kleiner sein.",

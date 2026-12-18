@@ -2,8 +2,8 @@
   "_about": {
     "language": "Japanese",
     "machine": true,
-    "date": "2026-12-08",
-    "run": 66,
+    "date": "2026-12-18",
+    "run": 104,
     "glossary": 2,
     "note": "Machine translated, checked back by a second reading. Corrections welcome."
   },
@@ -14,6 +14,7 @@
   "{before} to {after} in {n} second|{before} to {after} in {n} seconds": {
     "other": "{before} → {after}（{n}秒）"
   },
+  "{kbps} kbps": "{kbps} kbps",
   "{kbps}k audio": "音声 {kbps}k",
   "{kbps}k video": "映像 {kbps}k",
   "{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.": "上限は{limit}MBですが、送信時にbase64エンコードで約37%増えるため、ファイルはそれより小さくする必要があります。",

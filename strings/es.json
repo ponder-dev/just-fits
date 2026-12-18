@@ -2,8 +2,8 @@
   "_about": {
     "language": "Spanish (neutral, for Spain and Latin America)",
     "machine": true,
-    "date": "2026-12-08",
-    "run": 64,
+    "date": "2026-12-18",
+    "run": 104,
     "glossary": 2,
     "note": "Machine translated, checked back by a second reading. Corrections welcome."
   },
@@ -18,6 +18,7 @@
     "many": "De {before} a {after} en {n} segundos",
     "other": "De {before} a {after} en {n} segundos"
   },
+  "{kbps} kbps": "{kbps} kbps",
   "{kbps}k audio": "audio a {kbps}k",
   "{kbps}k video": "vídeo a {kbps}k",
   "{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.": "Límite de {limit}MB, pero la codificación base64 añade un 37 % durante el envío, así que el archivo tiene que ser más pequeño.",

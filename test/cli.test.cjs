@@ -267,7 +267,7 @@ test('several files are each fitted on their own, one JSON line each', { timeout
     assert.ok(fs.existsSync(o.output) && path.dirname(o.output) === dir);
   }
   assert.equal(path.basename(out[1].output), 'many-b-fits.jpg');
-  assert.deepEqual(out[2], { type: 'done', ok: true, results: 2, skipped: 0, failed: 0, exit: 0 });
+  assert.deepEqual(out[2], { type: 'done', ok: true, results: 2, skipped: 0, failed: 0, over: 0, exit: 0 });
 });
 
 test('a folder is fitted file by file into a new "folder (fitted)", subfolders too, passing over hidden files and earlier results', { timeout: 300000 }, () => {
@@ -310,7 +310,7 @@ test('a folder is fitted file by file into a new "folder (fitted)", subfolders t
   assert.equal(by['broken.mp4'].type, 'error');
   assert.equal(by['broken.mp4'].code, 'not-media');
   assert.equal(by['broken.mp4'].message, 'broken.mp4 is not a video, picture or sound file that Just Fits can read.');
-  assert.deepEqual(out[out.length - 1], { type: 'done', ok: false, results: 2, skipped: 1, failed: 1, exit: 3 });
+  assert.deepEqual(out[out.length - 1], { type: 'done', ok: false, results: 2, skipped: 1, failed: 1, over: 0, exit: 3 });
   assert.ok(!fs.existsSync(path.join(folder, 'old-fits-fits.mp4')), 'an earlier result was fitted again');
   assert.match(spawnSync(process.execPath, [CLI, folder, '--to', '150KB'], { encoding: 'utf8' }).stderr, /Saved in .*Trip \(fitted\) 2$/m, 'a second run goes into a new folder');
   assert.ok(fs.existsSync(path.join(folder + ' (fitted) 2', 'clip-fits.mp4')));
@@ -526,4 +526,62 @@ test('sound in a folder is taken, with the rest, and --help and --describe menti
   assert.match(run(['--help']), /sound/);
   const d = JSON.parse(run(['--describe']));
   assert.ok(d.accepts.extensions.includes('.flac') && d.accepts.mediaTypes.includes('audio/*') && d.emits.extensions.includes('.m4a'));
+});
+
+test('--help lists the sound formats and the JSON fields', () => {
+  const out = run(['--help']);
+  const { EXTENSIONS } = require('../src/scan.cjs');
+  for (const ext of EXTENSIONS) assert.ok(out.includes(ext), `--help leaves out ${ext}`);
+  for (const f of ['input', 'output', 'path', 'before', 'after', 'kbps', 'channels', 'over', 'notes']) assert.match(out, new RegExp(`^  ${f} `, 'm'));
+  assert.match(out, /done line: ok, results, skipped, failed, over, exit/);
+});
+
+test('empty stdin is a usage error with a plain line', () => {
+  for (const args of [['-'], []]) {
+    const r = spawnSync(process.execPath, [CLI, ...args], { input: '', encoding: 'utf8' });
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /Nothing arrived on stdin\. Name a file, or pipe one in\.\n$/);
+  }
+});
+
+test('paths in results are absolute, for one file and for several', { timeout: 300000 }, () => {
+  if (!FFMPEG) return;
+  const a = picture(path.join(dir, 'abs-a.png'));
+  const b = picture(path.join(dir, 'abs-b.png'));
+  const one = first(spawnSync(process.execPath, [CLI, 'abs-a.png', '--to', '20KB', '--json'], { cwd: dir, encoding: 'utf8' }).stdout);
+  for (const k of ['input', 'output', 'path']) assert.ok(path.isAbsolute(one[k]), `${k}: ${one[k]}`);
+  const many = lines(spawnSync(process.execPath, [CLI, 'abs-a.png', 'abs-b.png', '--to', '20KB', '--json'], { cwd: dir, encoding: 'utf8' }).stdout);
+  for (const o of many.filter((l) => l.type === 'result')) for (const k of ['input', 'output', 'path']) assert.ok(path.isAbsolute(o[k]), `${k}: ${o[k]}`);
+  const fits = lines(spawnSync(process.execPath, [CLI, 'abs-a.png', 'abs-b.png', '--to', '1GB', '--json'], { cwd: dir, encoding: 'utf8' }).stdout);
+  for (const o of fits.filter((l) => l.type === 'skip')) for (const k of ['input', 'output', 'path']) assert.ok(path.isAbsolute(o[k]), `${k}: ${o[k]}`);
+  void a; void b;
+});
+
+test('a result still over the target says so, and the done line counts it', { timeout: 300000 }, () => {
+  if (!FFMPEG) return;
+  const clip = makeClip('over.mp4', 4);
+  const r = spawnSync(process.execPath, [CLI, clip, '--to', '1KB', '--json', '-o', path.join(dir, 'over-out.mp4')], { encoding: 'utf8' });
+  assert.equal(r.status, 4, r.stderr);
+  const out = lines(r.stdout);
+  assert.equal(out[0].over, true);
+  assert.equal(out[0].ok, false);
+  assert.equal(out.at(-1).over, 1);
+});
+
+test('an already-fitting picture or video is never copied under another kind\'s name', { timeout: 300000 }, () => {
+  if (!FFMPEG) return;
+  const png = picture(path.join(dir, 'fit-kind.png'));
+  assert.throws(() => run([png, '--to', '1GB', '-o', path.join(dir, 'fit-kind-copy.jpg')]), (e) =>
+    e.status === 2 && /already fits under .*Give -o a name ending in \.png, or leave -o out/.test(e.stderr || ''));
+  assert.equal(fs.existsSync(path.join(dir, 'fit-kind-copy.jpg')), false);
+  const clip = makeClip('fit-kind.mp4', 2);
+  const mov = path.join(dir, 'fit-kind-in.mov');
+  execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-i', clip, '-c', 'copy', mov]);
+  assert.throws(() => run([mov, '--to', '1GB', '-o', path.join(dir, 'fit-kind-copy.mp4')]), (e) =>
+    e.status === 2 && /Give -o a name ending in \.mov/.test(e.stderr || ''));
+  assert.equal(fs.existsSync(path.join(dir, 'fit-kind-copy.mp4')), false);
+  // Its own extension, or .jpg for a .jpeg, is still fine.
+  const kept = path.join(dir, 'fit-kind-copy.png');
+  run([png, '--to', '1GB', '-o', kept, '-q']);
+  assert.ok(fs.existsSync(kept));
 });

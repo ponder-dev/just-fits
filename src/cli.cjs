@@ -34,6 +34,12 @@ const AUDIO_RIGHT = ['.m4a'];
 const VIDEO_WRONG = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mov', '.mkv', '.webm', '.avi', '.heic'];
 
 // What each kind comes out as, and the engine call that makes it.
+// The kinds of file it takes, for --help.
+const KINDS = {
+  video: ['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi'],
+  picture: ['.jpg', '.jpeg', '.png', '.heic', '.webp', '.gif'],
+  sound: ['.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg', '.opus', '.aif', '.aiff'],
+};
 const EXT_OF = { image: '.jpg', audio: '.m4a', video: '.mp4' };
 const fitterFor = (kind) => (kind === 'image' ? engine.fitImage : kind === 'audio' ? engine.fitAudio : engine.fitVideo);
 
@@ -81,6 +87,7 @@ const EXIT = [
 
 function usage() {
   const targets = plan.TARGETS.map((t) => `    ${t.id.padEnd(16)} ${human(t.bytes).padStart(7)}   ${t.label}`).join('\n');
+  const fields = Object.entries(describe().result.fields).map(([k, v]) => `  ${k.padEnd(10)} ${v}`).join('\n');
   const opts = OPTIONS.map((o) => {
     const left = `  ${o.flags.join(', ')}${o.metavar ? ` <${o.metavar}>` : ''}`;
     return `${left.padEnd(30)} ${o.help}`;
@@ -99,8 +106,17 @@ own to the same target. Files are saved beside their originals; a folder's
 go into a new folder beside it, "folder (fitted)", with the files that
 already fit copied in so it is complete (--beside: beside each original).
 
+Takes
+  video    ${KINDS.video.join(' ')}
+  picture  ${KINDS.picture.join(' ')}
+  sound    ${KINDS.sound.join(' ')}   (comes out as an AAC .m4a)
+
 Options
 ${opts}
+
+With --json, every result line carries these fields (--describe lists them all):
+${fields}
+and the last line is a done line: ok, results, skipped, failed, over, exit.
 
 Targets
 ${targets}
@@ -129,7 +145,7 @@ function describe() {
     options: OPTIONS.map((o) => (o.name === 'to' ? { ...o, values: plan.TARGETS.map((t) => t.id), valuesOpen: true } : o)),
     targets: plan.TARGETS.map((t) => ({ id: t.id, bytes: t.bytes, label: t.label })),
     output: { video: 'name-fits.mp4 beside the input', picture: 'name-fits.jpg beside the input', sound: 'name-fits.m4a beside the input (AAC, cover art left out)', taken: 'name-fits 2.mp4, then 3, never over an existing file', withO: '-o names the result: a video must end in .mp4, a picture in .jpg and a sound file in .m4a. A file that already fits is copied to -o as it is and reported as a result line, not a skip, and may keep its own extension', several: 'each file fitted on its own; files named on their own beside their originals, a folder\'s into a new folder beside it, "folder (fitted)" (then "folder (fitted) 2"), subfolders mirrored, each result named name-fits as beside its original, files that already fit copied in under that name so the folder is complete, the folder itself untouched; --beside puts every result beside its original instead; -o and stdin take one file only' },
-    result: { fields: { input: 'path', output: 'path', path: 'path', before: 'integer', after: 'integer', target: 'integer', attempts: 'integer', width: 'integer', height: 'integer', kind: "'video', 'image' or 'audio'", kbps: 'integer, sound only: the bitrate it was encoded at', channels: 'integer, sound only: 1 or 2', notes: 'array of strings, present when the video is long for the target (a small, blurry or softer picture), or a sound file is too long for it' } },
+    result: { fields: { input: 'path', output: 'path', path: 'path', before: 'integer', after: 'integer', target: 'integer', attempts: 'integer', width: 'integer', height: 'integer', kind: "'video', 'image' or 'audio'", over: 'true only when the result is still over the target after every try (exit 4); absent otherwise', kbps: 'integer, sound only: the bitrate it was encoded at', channels: 'integer, sound only: 1 or 2', notes: 'array of strings, present when the video is long for the target (a small, blurry or softer picture), or a sound file is too long for it' } },
     // The desktop app carries ffmpeg; the npm command line uses the one on the
     // PATH, and says how to install it if there is none.
     needs: [{ id: 'ffmpeg', kind: 'binary', bundled: 'in the desktop app; the npm install uses ffmpeg from the PATH' }],
@@ -221,13 +237,13 @@ function readStdin(dest, implicit) {
       process.stdin.unpipe(out);
       process.stdin.destroy();
       out.destroy();
-      reject(new Error('No input file, and nothing arrived on stdin. Name a file, or pass "-" to wait for stdin.'));
+      reject(new UsageError('No input file, and nothing arrived on stdin. Name a file, or pass "-" to wait for stdin.'));
     }, 10000) : null;
     process.stdin.on('data', (c) => { got += c.length; });
     process.stdin.pipe(out);
     out.on('finish', () => {
       clearTimeout(timer);
-      if (!got) reject(new Error('Nothing arrived on stdin.'));
+      if (!got) reject(new UsageError('Nothing arrived on stdin. Name a file, or pipe one in.'));
       else resolve();
     });
     out.on('error', (err) => { clearTimeout(timer); reject(err); });
@@ -249,9 +265,9 @@ function drainStdout() {
 const report = {
   stream: process.stdout,
   on: false,
-  counts: { results: 0, skipped: 0, failed: 0 },
+  counts: { results: 0, skipped: 0, failed: 0, over: 0 },
   line(obj) { if (this.on) this.stream.write(JSON.stringify(obj) + '\n'); },
-  result(obj) { this.counts.results++; this.line({ type: 'result', ...obj }); },
+  result(obj) { this.counts.results++; if (obj.over) this.counts.over++; this.line({ type: 'result', ...obj }); },
   skip(obj) { this.counts.skipped++; this.line({ type: 'skip', ...obj }); },
   error(code, message, input) { this.counts.failed++; this.line({ type: 'error', ok: false, code, message, ...(input ? { input } : {}) }); },
   done(exit) { this.line({ type: 'done', ok: exit === 0, ...this.counts, exit }); },
@@ -338,6 +354,12 @@ async function main(argv) {
       const ext = path.extname(outPath).toLowerCase();
       const same = !fromStdin && ext === path.extname(input).toLowerCase();
       const called = fromStdin ? 'What arrived on stdin' : path.basename(input);
+      // The same for a picture or a video: a file that already fits is copied as it is, so a name
+      // with another extension would label it as something it is not.
+      const sameKind = same || (['.jpg', '.jpeg'].includes(ext) && ['.jpg', '.jpeg'].includes(path.extname(input).toLowerCase()));
+      if (info.kind !== 'audio' && !fromStdin && !sameKind && info.bytes <= target.bytes) {
+        throw new UsageError(`${called} already fits under ${human(target.bytes)}, so it would be copied as it is. Give -o a name ending in ${path.extname(input) || 'its own extension'}, or leave -o out.`);
+      }
       if (info.kind === 'image' && !['.jpg', '.jpeg'].includes(ext) && !(same && info.bytes <= target.bytes)) {
         throw new UsageError(`${called} is a picture, so it comes out as a JPEG. Give -o a name ending in .jpg.`);
       }
@@ -406,7 +428,7 @@ async function main(argv) {
       if (line !== last) { process.stderr.write(line); last = line; }
     };
 
-    const args = { ffmpeg, file: input, info, targetBytes: target.bytes, onProgress, called: fromStdin ? 'what arrived on stdin' : undefined };
+    const args = { ffmpeg, file: path.resolve(input), info, targetBytes: target.bytes, onProgress, called: fromStdin ? 'what arrived on stdin' : undefined };
     // Writing to stdout still encodes to a real file first, for the same
     // reason: the encoder needs somewhere it can seek.
     if (toStdout) { args.outDir = encodeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-out-')); cleanup.add(encodeDir); }
@@ -436,6 +458,7 @@ async function main(argv) {
       before: info.bytes, after: result.bytes, bytes: result.bytes,
       target: target.bytes, attempts: result.attempts,
       ...madeFields(info, result.plan),
+      ...(result.over ? { over: true } : {}),
       ...(notes.length ? { notes } : {}),
     });
     if (!report.on && !opts.quiet) {
@@ -468,6 +491,8 @@ async function fitMany(opts, target) {
   if (found.missing.length) throw new UsageError(`No such file: ${found.missing[0]}`);
   if (!found.files.length) throw new UsageError(`There are no videos or pictures in ${opts.files.join(', ')}.`);
 
+  // Absolute, so a result line names the same file wherever the caller stands.
+  found.files = found.files.map((f) => ({ ...f, path: path.resolve(f.path), ...(f.from ? { from: path.resolve(f.from) } : {}) }));
   const ffmpeg = binaries.resolve('ffmpeg', VENDOR);
   const ffprobe = binaries.resolve('ffprobe', VENDOR);
   const say = (line) => { if (!report.on && !opts.quiet) process.stderr.write(line + '\n'); };
@@ -571,6 +596,7 @@ async function fitMany(opts, target) {
       before: info.bytes, after: result.bytes, bytes: result.bytes,
       target: target.bytes, attempts: result.attempts,
       ...madeFields(info, result.plan),
+      ...(result.over ? { over: true } : {}),
       ...(notes.length ? { notes } : {}),
     });
     if (result.over) tally.over++; else tally.fitted++;
@@ -608,7 +634,7 @@ for (const [sig, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]]) 
   });
 }
 
-module.exports = { describe, usage, OPTIONS, EXIT };
+module.exports = { describe, usage, OPTIONS, EXIT, KINDS };
 
 if (require.main === module) {
   main(process.argv.slice(2))

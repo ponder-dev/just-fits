@@ -227,7 +227,7 @@ The two versions share your settings. A newer version's settings are kept when t
 
 ## Licences
 
-Built with kit 1.3.0, the parts every Just tool shares (the start screen, the
+Built with kit 1.4.1, the parts every Just tool shares (the start screen, the
 run, the footer, the folder intake), from PonderDev's tools workshop. The app's
 licences page and `justfits --describe` (`"kit"`) say the same.
 

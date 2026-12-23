@@ -60,33 +60,20 @@ test('the release refuses an npm package without the skill or its linker', () =>
   assert(yml.includes("grep -q 'scripts/link-skill.cjs' pack.txt"));
 });
 
-test('an old-style ffmpeg name is used only if it is a program for this platform', () => {
+test('the Tool Belt\'s shared ffmpeg is found first, by the app and the command line', () => {
   const os = require('os');
-  const binaries = require('../src/binaries.cjs');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vendor-'));
+  const binaries = require('../src/kit/binaries.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shared-'));
+  const file = path.join(dir, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+  const before = process.env.JUST_SHARED_FFMPEG;
   try {
-    const elf = Buffer.from('7f454c46', 'hex');
-    fs.writeFileSync(path.join(dir, 'ffmpeg-x64'), Buffer.from('cffaedfe', 'hex'));
-    assert.strictEqual(binaries.fromDir(dir, 'ffmpeg', 'linux', 'x64'), null, 'a mac binary is not a linux one');
-    assert.strictEqual(binaries.fromDir(dir, 'ffmpeg', 'darwin', 'x64'), path.join(dir, 'ffmpeg-x64'));
-    fs.writeFileSync(path.join(dir, 'ffmpeg'), elf);
-    assert.strictEqual(binaries.fromDir(dir, 'ffmpeg', 'linux', 'x64'), path.join(dir, 'ffmpeg'));
-    fs.writeFileSync(path.join(dir, 'ffmpeg-linux-x64'), 'named for its platform');
-    assert.strictEqual(binaries.fromDir(dir, 'ffmpeg', 'linux', 'x64'), path.join(dir, 'ffmpeg-linux-x64'));
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-});
-
-test('a shared build is found in its platform folder, ahead of a single file of the same platform', () => {
-  const os = require('os');
-  const binaries = require('../src/binaries.cjs');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vendor-'));
-  try {
-    fs.writeFileSync(path.join(dir, 'ffmpeg-linux-x64'), 'a static build');
-    fs.mkdirSync(path.join(dir, 'linux-x64', 'bin'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'linux-x64', 'bin', 'ffmpeg'), 'a shared build');
-    assert.strictEqual(binaries.fromDir(dir, 'ffmpeg', 'linux', 'x64'), path.join(dir, 'linux-x64', 'bin', 'ffmpeg'));
-    assert.strictEqual(binaries.fromDir(dir, 'ffmpeg', 'linux', 'arm64'), null, 'another arch is not this one');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    fs.writeFileSync(file, 'the belt\'s copy', { mode: 0o755 });
+    process.env.JUST_SHARED_FFMPEG = dir;
+    for (const allowPath of [false, true]) assert.strictEqual(binaries.binary('ffmpeg', { root, allowPath }), file);
+  } finally {
+    if (before === undefined) delete process.env.JUST_SHARED_FFMPEG; else process.env.JUST_SHARED_FFMPEG = before;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the credits page shows the notices as a page, not as raw Markdown', () => {

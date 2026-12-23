@@ -18,15 +18,11 @@ const path = require('node:path');
 
 const plan = require('./plan.js');
 const engine = require('./engine.cjs');
-const binaries = require('./binaries.cjs');
+const binaries = require('./kit/binaries.cjs');
 const { scan, places, EXTENSIONS } = require('./scan.cjs');
 
-// Inside a packaged app the extras sit in the app's resources folder (as
-// extraResources put them), not in vendor/. Run that way, by the tool belt or
-// anyone, process.resourcesPath says where; under plain node it is undefined
-// and only vendor/ is looked in.
-const packaged = (name) => (process.resourcesPath ? [path.join(process.resourcesPath, name)] : []);
-const VENDOR = [...packaged('ffmpeg'), path.join(__dirname, '..', 'vendor', 'ffmpeg')];
+// The command line may use the ffmpeg on the PATH: the npm install has none.
+const binary = (name) => binaries.binary(name, { root: path.join(__dirname, '..'), allowPath: true });
 const MB = 1000 * 1000;
 // Names a video must not be given with -o: it comes out as an MP4, so a .mov or
 // a .png would be a file named for what it is not.
@@ -145,7 +141,7 @@ function describe() {
     options: OPTIONS.map((o) => (o.name === 'to' ? { ...o, values: plan.TARGETS.map((t) => t.id), valuesOpen: true } : o)),
     targets: plan.TARGETS.map((t) => ({ id: t.id, bytes: t.bytes, label: t.label })),
     output: { video: 'name-fits.mp4 beside the input', picture: 'name-fits.jpg beside the input', sound: 'name-fits.m4a beside the input (AAC, cover art left out)', taken: 'name-fits 2.mp4, then 3, never over an existing file', withO: '-o names the result: a video must end in .mp4, a picture in .jpg and a sound file in .m4a. A file that already fits is copied to -o as it is and reported as a result line, not a skip, and may keep its own extension', several: 'each file fitted on its own; files named on their own beside their originals, a folder\'s into a new folder beside it, "folder (fitted)" (then "folder (fitted) 2"), subfolders mirrored, each result named name-fits as beside its original, files that already fit copied in under that name so the folder is complete, the folder itself untouched; --beside puts every result beside its original instead; -o and stdin take one file only' },
-    result: { fields: { input: 'path', output: 'path', path: 'path', before: 'integer', after: 'integer', target: 'integer', attempts: 'integer', width: 'integer', height: 'integer', kind: "'video', 'image' or 'audio'", over: 'true only when the result is still over the target after every try (exit 4); absent otherwise', kbps: 'integer, sound only: the bitrate it was encoded at', channels: 'integer, sound only: 1 or 2', notes: 'array of strings, present when the video is long for the target (a small, blurry or softer picture), or a sound file is too long for it' } },
+    result: { fields: { input: 'path', output: 'path', path: 'path', before: 'integer', after: 'integer', target: 'integer', attempts: 'integer', width: 'integer', height: 'integer', kind: "'video', 'image' or 'audio'", over: 'true only when the result is still over the target after every try (exit 4); absent otherwise', kbps: 'integer, sound only: the bitrate it was encoded at', channels: 'integer, sound only: 1 or 2', notes: 'array of strings, present when the video is long for the target (a small, blurry or softer picture), a sound file is too long for it, or sound made mono had to stay quieter than the original' } },
     // The desktop app carries ffmpeg; the npm command line uses the one on the
     // PATH, and says how to install it if there is none.
     needs: [{ id: 'ffmpeg', kind: 'binary', bundled: 'in the desktop app; the npm install uses ffmpeg from the PATH' }],
@@ -322,8 +318,8 @@ async function main(argv) {
   if (outPath) checkFolder(opts.out, outPath);
   if (!fromStdin && !fs.existsSync(input)) throw new UsageError(`No such file: ${input}`);
 
-  const ffmpeg = binaries.resolve('ffmpeg', VENDOR);
-  const ffprobe = binaries.resolve('ffprobe', VENDOR);
+  const ffmpeg = binary('ffmpeg');
+  const ffprobe = binary('ffprobe');
 
   let encodeDir = null;
   try {
@@ -436,6 +432,11 @@ async function main(argv) {
 
     const result = await fitterFor(info.kind)(args);
     if (!opts.quiet && !opts.json && process.stderr.isTTY) process.stderr.write('\r\x1b[K');
+    const quieter = plan.soundNote(result.quieterDb);
+    if (quieter) {
+      notes.push(quieter);
+      if (!report.on && !opts.quiet) process.stderr.write(quieter + '\n');
+    }
 
     let finalPath = result.path;
     if (toStdout) {
@@ -493,8 +494,8 @@ async function fitMany(opts, target) {
 
   // Absolute, so a result line names the same file wherever the caller stands.
   found.files = found.files.map((f) => ({ ...f, path: path.resolve(f.path), ...(f.from ? { from: path.resolve(f.from) } : {}) }));
-  const ffmpeg = binaries.resolve('ffmpeg', VENDOR);
-  const ffprobe = binaries.resolve('ffprobe', VENDOR);
+  const ffmpeg = binary('ffmpeg');
+  const ffprobe = binary('ffprobe');
   const say = (line) => { if (!report.on && !opts.quiet) process.stderr.write(line + '\n'); };
   const total = found.files.length;
   const tally = { fitted: 0, over: 0, skipped: 0, failed: 0 };
@@ -590,6 +591,9 @@ async function fitMany(opts, target) {
       continue;
     }
     if (!opts.quiet && !opts.json && process.stderr.isTTY) process.stderr.write('\r\x1b[K');
+
+    const quieter = plan.soundNote(result.quieterDb);
+    if (quieter) { notes.push(quieter); say(`${tag}: ${quieter}`); }
 
     report.result({
       ok: !result.over, path: result.path, input: f.path, output: result.path,

@@ -2,8 +2,8 @@
   "_about": {
     "language": "Japanese",
     "machine": true,
-    "date": "2026-12-18",
-    "run": 104,
+    "date": "2026-12-22",
+    "run": 129,
     "glossary": 2,
     "note": "Machine translated, checked back by a second reading. Corrections welcome."
   },
@@ -98,6 +98,7 @@
     "other": "{n}件のファイルはいずれも縮小できませんでした。理由は一覧をご覧ください。"
   },
   "The result is saved next to the original.": "結果は元のファイルの隣に保存されます。",
+  "The sound is {db} dB quieter than the original: it was made mono to fit, and any louder would distort.": "音声は元より{db} dB小さくなっています。サイズに収めるためモノラルにしました。これ以上大きくすると音が割れます。",
   "The usual one. A boosted server raises it for everyone in that server.": "通常の上限です。サーバーがブーストされると、そのサーバーの全員の上限が上がります。",
   "There are no videos or pictures in {name}.": "{name}には動画も画像もありません。",
   "There is no picture in that file": "そのファイルには映像がありません",

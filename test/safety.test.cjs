@@ -65,13 +65,15 @@ test('the only thing it deletes lives in the temp folder', () => {
   // that actually ships rather than on a description of it.
   const engineSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'engine.cjs'), 'utf8');
   const deletes = engineSource.match(/fs\.(unlink|unlinkSync|rm|rmSync|rename|renameSync)\w*\(([^)]*)\)/g) || [];
-  // Two things may be deleted: the two-pass log, and our own half-written
-  // output when an encode fails or is cancelled. Nothing else, ever.
+  // Three things may be deleted: the two-pass log, the trial encode of a
+  // downmix, and our own half-written output when an encode fails or is
+  // cancelled. Nothing else, ever.
   assert.ok(deletes.length >= 1, 'expected the two-pass log to be cleaned up');
   for (const d of deletes) {
-    assert.match(d, /^fs\.unlinkSync\((logFile \+ suffix|out)\)$/, `unexpected delete: ${d}`);
+    assert.match(d, /^fs\.unlinkSync\((logFile \+ suffix|out|trial)\)$/, `unexpected delete: ${d}`);
   }
   assert.match(engineSource, /logFile = path\.join\(os\.tmpdir\(\)/, 'and the log must live in the temp folder');
+  assert.match(engineSource, /const trial = path\.join\(os\.tmpdir\(\)/, 'the trial encode too');
   // `out` is only ever a fresh name from outputPath, which never returns the source.
   const outs = engineSource.match(/const out = [^;]*;/g) || [];
   assert.ok(outs.length >= 1, 'expected the output path to be named');
@@ -90,12 +92,11 @@ test('nothing in the app writes anywhere but the output path', () => {
 test('a real encode leaves the original byte for byte identical', { timeout: 300000 }, async (t) => {
   // The app's own resolver, so this follows the vendor naming instead of a
   // stale copy of it that made this test pass without ever running.
-  const binaries = require('../src/binaries.cjs');
-  const vendor = path.join(__dirname, '..', 'vendor', 'ffmpeg');
+  const binaries = require('../src/kit/binaries.cjs');
   let FFMPEG, FFPROBE;
   try {
-    FFMPEG = binaries.resolve('ffmpeg', [vendor]);
-    FFPROBE = binaries.resolve('ffprobe', [vendor]);
+    FFMPEG = binaries.binary('ffmpeg', { root: path.join(__dirname, '..'), allowPath: true });
+    FFPROBE = binaries.binary('ffprobe', { root: path.join(__dirname, '..'), allowPath: true });
   } catch {
     t.skip('no ffmpeg bundled or on PATH');
     return;

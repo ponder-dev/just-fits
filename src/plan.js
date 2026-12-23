@@ -145,14 +145,16 @@ function scaleToShortEdge(srcW, srcH, edge) {
   return { width: even(srcW * k), height: even(srcH * k) };
 }
 
-function audioFor(totalKbps, hasAudio) {
+function audioFor(totalKbps, hasAudio, channels) {
   if (!hasAudio) return { kbps: 0, channels: 0 };
   const rung = AUDIO_LADDER.find((r) => totalKbps >= r.from) || AUDIO_LADDER[AUDIO_LADDER.length - 1];
   // Never let sound eat more than a quarter of the budget. Below 16kbps AAC
   // is not worth encoding, so a budget that tight is hopeless anyway and
   // planVideo flags it as such rather than this quietly papering over it.
   const cap = Math.floor(totalKbps * 0.25);
-  return { kbps: Math.max(16, Math.min(rung.kbps, cap)), channels: rung.channels };
+  // Never more channels than the source has. Asking ffmpeg to make mono into
+  // stereo puts it 3dB down in each, so the fitted file played quieter.
+  return { kbps: Math.max(16, Math.min(rung.kbps, cap)), channels: Math.min(rung.channels, channels) };
 }
 
 function bppFor(videoKbps, width, height, fps) {
@@ -194,14 +196,14 @@ function pickFrame(videoKbps, srcW, srcH, srcFps) {
  * `correction` carries what the previous attempt actually produced, so a
  * second pass can aim lower without starting the reasoning again.
  */
-function planVideo({ durationSec, targetBytes, hasAudio = true, width, height, fps = 30, correction = 1 }) {
+function planVideo({ durationSec, targetBytes, hasAudio = true, width, height, fps = 30, channels = 2, correction = 1 }) {
   if (!(durationSec > 0)) throw new Error(planWords.t('Cannot plan an encode without a duration'));
   if (!(targetBytes > 0)) throw new Error(planWords.t('Cannot plan an encode without a target size'));
 
   const budgetBytes = targetBytes * HEADROOM * correction;
   const totalKbps = (budgetBytes * 8) / durationSec / 1000;
 
-  const audio = audioFor(totalKbps, hasAudio);
+  const audio = audioFor(totalKbps, hasAudio, channels);
   const videoKbps = Math.floor(totalKbps - audio.kbps);
 
   // Too long for the target at any quality worth producing.
@@ -336,7 +338,17 @@ function lengthNote(p, size) {
   return '';
 }
 
+/*
+ * Said when sound made mono could not be brought back to the original's
+ * loudness without clipping (the engine's quieterDb).
+ */
+function soundNote(quieterDb) {
+  if (!(quieterDb > 0)) return '';
+  return planWords.t('The sound is {db} dB quieter than the original: it was made mono to fit, and any louder would distort.', { db: quieterDb });
+}
+
 module.exports = {
+  soundNote,
   MB,
   lengthNote,
   BASE64,

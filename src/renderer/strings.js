@@ -117,6 +117,7 @@
   "MKV video": "Video MKV",
   "MOV video": "Video MOV",
   "MP4 video": "Video MP4",
+  "Needs a Japanese font installed on this computer": "Requiere una fuente japonesa instalada en este equipo",
   "Next: {tool}": "Siguiente: {tool}",
   "Next: {tool}, then {n} more step|Next: {tool}, then {n} more steps": {
    "one": "Siguiente: {tool} y luego {n} paso más",
@@ -330,6 +331,7 @@
    "other": "No se pudo ajustar ninguno de los {n} archivos. La lista indica el motivo de cada uno."
   },
   "The result is saved next to the original.": "El resultado se guarda junto al original.",
+  "The sound is {db} dB quieter than the original: it was made mono to fit, and any louder would distort.": "El audio suena {db} dB más bajo que el original: se pasó a mono para que cupiera y, más alto, se distorsionaría.",
   "The usual one. A boosted server raises it for everyone in that server.": "El habitual. Un servidor con mejoras lo aumenta para todos sus miembros.",
   "There are no videos or pictures in {name}.": "No hay vídeos ni imágenes en {name}.",
   "There is no picture in that file": "Ese archivo no tiene imagen",
@@ -463,6 +465,7 @@
   "MKV video": "Vídeo MKV",
   "MOV video": "Vídeo MOV",
   "MP4 video": "Vídeo MP4",
+  "Needs a Japanese font installed on this computer": "Requer uma fonte japonesa instalada neste computador",
   "Next: {tool}": "A seguir: {tool}",
   "Next: {tool}, then {n} more step|Next: {tool}, then {n} more steps": {
    "one": "A seguir: {tool} e depois mais {n} etapa",
@@ -676,6 +679,7 @@
    "other": "Não foi possível ajustar nenhum dos {n} arquivos. A lista explica o motivo de cada um."
   },
   "The result is saved next to the original.": "O resultado é salvo ao lado do original.",
+  "The sound is {db} dB quieter than the original: it was made mono to fit, and any louder would distort.": "O áudio ficou {db} dB mais baixo que o original: ele foi convertido para mono para caber, e mais alto que isso ficaria distorcido.",
   "The usual one. A boosted server raises it for everyone in that server.": "O padrão. Um servidor com impulso aumenta o limite para todos nele.",
   "There are no videos or pictures in {name}.": "Não há vídeos nem imagens em {name}.",
   "There is no picture in that file": "Não há imagem nesse arquivo",
@@ -809,6 +813,7 @@
   "MKV video": "Vidéo MKV",
   "MOV video": "Vidéo MOV",
   "MP4 video": "Vidéo MP4",
+  "Needs a Japanese font installed on this computer": "Nécessite une police japonaise installée sur cet ordinateur",
   "Next: {tool}": "Ensuite : {tool}",
   "Next: {tool}, then {n} more step|Next: {tool}, then {n} more steps": {
    "one": "Ensuite : {tool}, puis {n} autre étape",
@@ -1022,6 +1027,7 @@
    "other": "Aucun des {n} fichiers n'a pu être ajusté. La liste indique pourquoi pour chacun."
   },
   "The result is saved next to the original.": "Le résultat est enregistré à côté de l'original.",
+  "The sound is {db} dB quieter than the original: it was made mono to fit, and any louder would distort.": "Le son est {db} dB moins fort que l'original : il a été passé en mono pour tenir, et plus fort il saturerait.",
   "The usual one. A boosted server raises it for everyone in that server.": "La limite habituelle. Un serveur boosté l'augmente pour tous ses membres.",
   "There are no videos or pictures in {name}.": "Il n'y a aucune vidéo ni image dans {name}.",
   "There is no picture in that file": "Ce fichier ne contient aucune image",
@@ -1145,6 +1151,7 @@
   "MKV video": "MKV-Video",
   "MOV video": "MOV-Video",
   "MP4 video": "MP4-Video",
+  "Needs a Japanese font installed on this computer": "Erfordert eine auf diesem Computer installierte japanische Schrift",
   "Next: {tool}": "Als Nächstes: {tool}",
   "Next: {tool}, then {n} more step|Next: {tool}, then {n} more steps": {
    "one": "Als Nächstes: {tool}, dann noch {n} Schritt",
@@ -1340,6 +1347,7 @@
    "other": "Keine der {n} Dateien konnte angepasst werden. Die Liste zeigt jeweils den Grund."
   },
   "The result is saved next to the original.": "Das Ergebnis wird neben dem Original gespeichert.",
+  "The sound is {db} dB quieter than the original: it was made mono to fit, and any louder would distort.": "Der Ton ist {db} dB leiser als im Original: Er wurde für die Zielgröße auf Mono umgestellt, und jede höhere Lautstärke würde verzerren.",
   "The usual one. A boosted server raises it for everyone in that server.": "Das übliche Limit. Ein Server mit Boost erhöht es für alle auf diesem Server.",
   "There are no videos or pictures in {name}.": "In {name} gibt es keine Videos oder Bilder.",
   "There is no picture in that file": "Diese Datei enthält kein Bild",
@@ -1453,6 +1461,7 @@
   "MKV video": "MKV動画",
   "MOV video": "MOV動画",
   "MP4 video": "MP4動画",
+  "Needs a Japanese font installed on this computer": "このコンピュータに日本語フォントのインストールが必要です",
   "Next: {tool}": "次：{tool}",
   "Next: {tool}, then {n} more step|Next: {tool}, then {n} more steps": {
    "other": "次は{tool}、その後あと{n}ステップ"
@@ -1630,6 +1639,7 @@
    "other": "{n}件のファイルはいずれも縮小できませんでした。理由は一覧をご覧ください。"
   },
   "The result is saved next to the original.": "結果は元のファイルの隣に保存されます。",
+  "The sound is {db} dB quieter than the original: it was made mono to fit, and any louder would distort.": "音声は元より{db} dB小さくなっています。サイズに収めるためモノラルにしました。これ以上大きくすると音が割れます。",
   "The usual one. A boosted server raises it for everyone in that server.": "通常の上限です。サーバーがブーストされると、そのサーバーの全員の上限が上がります。",
   "There are no videos or pictures in {name}.": "{name}には動画も画像もありません。",
   "There is no picture in that file": "そのファイルには映像がありません",

@@ -67,7 +67,7 @@ function run(bin, args, { onProgress, durationSec, ctl } = {}) {
         const why = stderr.trim().split('\n').filter(Boolean).slice(-3).join('\n');
         return reject(new Error(why || say().t('ffmpeg exited with {code}', { code })));
       }
-      resolve();
+      resolve(stderr);
     });
   });
 }
@@ -221,9 +221,84 @@ async function probe(ffprobe, file) {
     height: Number(sideways ? shape.width : shape.height) || 0,
     fps: Number.isFinite(fps) && fps > 0 ? fps : 30,
     hasAudio: Boolean(audio),
+    // The most channels any track has, the one ffmpeg picks for the output.
+    ...(audio ? { channels: Math.max(...streams.filter((s) => s.codec_type === 'audio').map((s) => Number(s.channels) || 2)) } : {}),
     bytes: fs.statSync(file).size,
     ...(gridSize ? { grid: true } : {}),
     ...(orientation > 1 ? { orientation } : {}),
+  };
+}
+
+/*
+ * Stereo made mono to fit changes how loud it is: two channels that differ
+ * come out about 3 dB down. So the mono sound is brought back to the
+ * original's integrated loudness with a plain gain, never so far that its
+ * true peak passes -1 dBTP. ffmpeg mixes in floating point, so a sum over
+ * full scale is still whole when the gain reaches it.
+ */
+const DOWNMIX = 'aformat=sample_fmts=fltp,aformat=channel_layouts=mono';
+const PEAK_CEILING = -1;
+const GAIN_TRIES = 4;
+// More, only while no try has stayed under the ceiling.
+const GAIN_TRIES_UNSAFE = 12;
+// A shortfall smaller than this is not worth a note.
+const QUIETER_WORTH_SAYING = 0.5;
+
+// The integrated loudness (LUFS) and true peak (dBTP) of a file's sound.
+async function loudness(ffmpeg, file, map, ctl) {
+  const said = await run(ffmpeg, ['-hide_banner', '-nostats', '-i', file, ...map, '-vn', '-sn', '-dn',
+    '-af', 'ebur128=peak=true:framelog=verbose', '-f', 'null', '-'], { ctl });
+  const last = (re) => {
+    const found = [...said.matchAll(re)].pop();
+    if (!found) return NaN;
+    return found[1] === '-inf' ? -Infinity : Number(found[1]);
+  };
+  return { lufs: last(/\bI:\s+(-?inf|-?[\d.]+) LUFS/g), peak: last(/\bPeak:\s+(-?inf|-?[\d.]+) dBFS/g) };
+}
+
+/*
+ * The audio filter for a downmix at this bitrate, and how many dB short of the
+ * original it stays (0 when it got there). The sound alone is encoded as it
+ * will be and measured, since AAC moves the peaks a little.
+ */
+async function monoSound({ ffmpeg, file, map, kbps, original, ctl }) {
+  // Silence, or too short to have a loudness: nothing to bring it back to.
+  if (!(original.lufs > -70)) return { filter: DOWNMIX, quieterDb: 0 };
+  const trial = path.join(os.tmpdir(), `justfits-sound-${process.pid}-${Date.now()}.m4a`);
+  const withGain = (gain) => `${DOWNMIX},volume=${gain.toFixed(2)}dB`;
+  let gain = 0;
+  let best = null;
+  let last = null;
+  try {
+    for (let i = 0; i < GAIN_TRIES || (!best && i < GAIN_TRIES_UNSAFE); i++) {
+      await run(ffmpeg, ['-hide_banner', '-nostats', '-y', '-i', file, ...map, '-vn', '-sn', '-dn',
+        '-af', withGain(gain), '-c:a', 'aac', '-b:a', `${kbps}k`, '-ac', '1', trial], { ctl });
+      const m = await loudness(ffmpeg, trial, [], ctl);
+      const safe = m.peak <= PEAK_CEILING;
+      last = { gain, lufs: m.lufs };
+      if (safe && (!best || Math.abs(original.lufs - m.lufs) < Math.abs(original.lufs - best.lufs))) best = { gain, lufs: m.lufs };
+      // Aim a hair under the ceiling, so the next try does not land just over.
+      const next = Math.min(gain + original.lufs - m.lufs, gain + PEAK_CEILING - 0.1 - m.peak);
+      if (!Number.isFinite(next) || (safe && Math.abs(next - gain) < 0.2)) break;
+      gain = next;
+    }
+  } finally {
+    try { fs.unlinkSync(trial); } catch {}
+  }
+  // If no try stayed under the ceiling, the last and lowest one.
+  const chosen = best || last;
+  const short = original.lufs - chosen.lufs;
+  return { filter: withGain(chosen.gain), quieterDb: short >= QUIETER_WORTH_SAYING ? Math.round(short * 10) / 10 : 0 };
+}
+
+// monoSound for each bitrate a run tries, measuring the original once.
+function downmixer({ ffmpeg, file, map = [], ctl }) {
+  let original = null;
+  const done = new Map();
+  return async (kbps) => {
+    if (!original) original = await loudness(ffmpeg, file, map, ctl);
+    if (!done.has(kbps)) done.set(kbps, await monoSound({ ffmpeg, file, map, kbps, original, ctl }));
+    return done.get(kbps);
   };
 }
 
@@ -268,6 +343,7 @@ async function fitVideo({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
   let correction = 1;
   let result = null;
   let lastPlan = null;
+  const downmix = downmixer({ ffmpeg, file, ctl });
 
   try {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
@@ -304,8 +380,9 @@ async function fitVideo({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
         onProgress: (v) => onProgress({ stage: say().t('Looking at the video'), progress: v * 0.35, attempt }),
       });
 
+      const mono = p.audioKbps && p.audioChannels === 1 && info.channels > 1 ? await downmix(p.audioKbps) : null;
       const audioArgs = p.audioKbps
-        ? ['-c:a', 'aac', '-b:a', `${p.audioKbps}k`, '-ac', String(p.audioChannels)]
+        ? [...(mono ? ['-af', mono.filter] : []), '-c:a', 'aac', '-b:a', `${p.audioKbps}k`, '-ac', String(p.audioChannels)]
         : ['-an'];
 
       await run(ffmpeg, [...common, '-pass:v', '2', ...audioArgs, '-movflags', '+faststart', out], {
@@ -314,7 +391,7 @@ async function fitVideo({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
       });
 
       const bytes = fs.statSync(out).size;
-      result = { path: out, bytes, plan: p, attempts: attempt + 1 };
+      result = { path: out, bytes, plan: p, attempts: attempt + 1, ...(mono && mono.quieterDb ? { quieterDb: mono.quieterDb } : {}) };
       if (bytes <= targetBytes) return result;
 
       // Overshot. Measure by how much and aim lower rather than guess again.
@@ -356,6 +433,7 @@ async function fitAudio({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
   let correction = 1;
   let result = null;
   let lastPlan = null;
+  const downmix = downmixer({ ffmpeg, file, map: ['-map', '0:a:0'], ctl });
 
   try {
     for (let attempt = 0; attempt < AUDIO_ATTEMPTS; attempt++) {
@@ -364,10 +442,13 @@ async function fitAudio({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
       if (key === lastPlan) break;
       lastPlan = key;
 
+      const mono = p.channels === 1 && info.channels > 1 ? await downmix(p.kbps) : null;
+
       await run(ffmpeg, [
         '-hide_banner', '-nostats', '-progress', 'pipe:1', '-y',
         '-i', file,
         '-map', '0:a:0', '-vn',
+        ...(mono ? ['-af', mono.filter] : []),
         '-c:a', 'aac', '-b:a', `${p.kbps}k`, '-ac', String(p.channels),
         '-map_metadata', '0', '-movflags', '+faststart', out,
       ], {
@@ -376,7 +457,7 @@ async function fitAudio({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
       });
 
       const bytes = fs.statSync(out).size;
-      result = { path: out, bytes, plan: { ...p, audioKbps: p.kbps, audioChannels: p.channels }, attempts: attempt + 1, durationSec: info.durationSec };
+      result = { path: out, bytes, plan: { ...p, audioKbps: p.kbps, audioChannels: p.channels }, attempts: attempt + 1, durationSec: info.durationSec, ...(mono && mono.quieterDb ? { quieterDb: mono.quieterDb } : {}) };
       if (bytes <= targetBytes) return result;
       correction = plan.correctionFor(bytes, targetBytes, correction);
     }

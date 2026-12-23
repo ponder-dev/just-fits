@@ -18,9 +18,9 @@ const os = require('node:os');
 const path = require('node:path');
 
 const CLI = path.join(__dirname, '..', 'src', 'cli.cjs');
-const binaries = require('../src/binaries.cjs');
+const binaries = require('../src/kit/binaries.cjs');
 let FFMPEG;
-try { FFMPEG = binaries.resolve('ffmpeg', [path.join(__dirname, '..', 'vendor', 'ffmpeg')]); } catch (e) { FFMPEG = null; }
+try { FFMPEG = binaries.binary('ffmpeg', { root: path.join(__dirname, '..'), allowPath: true }); } catch (e) { FFMPEG = null; }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-contract-'));
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));

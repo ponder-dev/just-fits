@@ -26,7 +26,7 @@ const fs = require('node:fs');
 
 const engine = require('./engine.cjs');
 const plan = require('./plan.js');
-const binaries = require('./binaries.cjs');
+const binaries = require('./kit/binaries.cjs');
 const { scan, places, others } = require('./scan.cjs');
 
 // The window's language on this side too, so a picker's title and every
@@ -63,18 +63,16 @@ let lastOpenDir = null;
 
 /* --- the bundled binaries --------------------------------------------- */
 
-function vendorDir() {
-  return app.isPackaged
-    ? path.join(process.resourcesPath, 'ffmpeg')
-    : path.join(__dirname, '..', 'vendor', 'ffmpeg');
-}
-
 // The app must never fall back to a system ffmpeg: someone who downloaded a
 // finished app should not discover it needs a video encoder installing. The
 // command line is the opposite and does fall back, which is why the two share
-// a resolver with a flag rather than each having their own.
+// one lookup with a flag rather than each having their own.
 function binary(name) {
-  return binaries.resolve(name, [vendorDir()], false);
+  return binaries.binary(name, {
+    root: path.join(__dirname, '..'),
+    allowPath: false,
+    missing: (n) => `${n} not found (bundled).\nRun: npm run fetch-ffmpeg`,
+  });
 }
 
 /* --- wiring ------------------------------------------------------------ */
@@ -151,7 +149,7 @@ function registerHandlers({ argv = process.argv } = {}) {
       }
       const args = { ffmpeg: binary('ffmpeg'), file, info, targetBytes, onProgress, ctl, outDir: where.outDir, suffix: where.suffix };
       const result = info.kind === 'image' ? await engine.fitImage(args) : info.kind === 'audio' ? await engine.fitAudio(args) : await engine.fitVideo(args);
-      return { ok: true, ...result, before: info.bytes, kind: info.kind, folder: where.folder, note: info.kind === 'video' || info.kind === 'audio' ? plan.lengthNote(result.plan) : '' };
+      return { ok: true, ...result, before: info.bytes, kind: info.kind, folder: where.folder, note: info.kind === 'video' || info.kind === 'audio' ? [plan.lengthNote(result.plan), plan.soundNote(result.quieterDb)].filter(Boolean).join(' ') : '' };
     } catch (err) {
       // Stopped or failed: a results folder made for this file and left empty
       // goes again, up to the results folder itself, so nothing empty is left.

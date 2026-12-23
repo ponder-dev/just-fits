@@ -16,7 +16,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
-const binaries = require('../src/binaries.cjs');
+const binaries = require('../src/kit/binaries.cjs');
 
 // Clean-up never throws: on Windows a folder the app still holds (one just
 // dropped on the window, say) cannot be deleted yet, and a throw here left
@@ -310,7 +310,7 @@ app.whenReady().then(async () => {
   // comes in whole: its name on the file row, what is in it beside.
   const dropDir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-window-')), 'Dropped folder');
   fs.mkdirSync(dropDir);
-  execFileSync(binaries.resolve('ffmpeg', [path.join(__dirname, '..', 'vendor', 'ffmpeg')]), ['-hide_banner', '-loglevel', 'error', '-y',
+  execFileSync(binaries.binary('ffmpeg', { root: path.join(__dirname, '..'), allowPath: true }), ['-hide_banner', '-loglevel', 'error', '-y',
     '-f', 'lavfi', '-i', 'testsrc2=size=320x240', '-frames:v', '1', path.join(dropDir, 'still.png')]);
   const cdp = win.webContents.debugger;
   cdp.attach('1.3');
@@ -336,7 +336,7 @@ app.whenReady().then(async () => {
   // like a video gets a failed row with its reason, a Mac's AppleDouble file
   // and Just Fits' own earlier result are passed over, and the done card says
   // how it went.
-  const ffmpeg = binaries.resolve('ffmpeg', [path.join(__dirname, '..', 'vendor', 'ffmpeg')]);
+  const ffmpeg = binaries.binary('ffmpeg', { root: path.join(__dirname, '..'), allowPath: true });
   const folder = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-window-')), 'Beach day');
   fs.mkdirSync(path.join(folder, 'more'), { recursive: true });
   execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30',

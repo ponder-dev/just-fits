@@ -11,20 +11,18 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
 const engine = require('../src/engine.cjs');
+const plan = require('../src/plan.js');
 
-const binaries = require('../src/binaries.cjs');
-
-// The app's own resolver, so this test follows the vendor naming the app
-// uses instead of keeping a second copy of it that can drift.
-const vendor = path.join(__dirname, '..', 'vendor', 'ffmpeg');
-const FFMPEG = binaries.resolve('ffmpeg', [vendor]);
-const FFPROBE = binaries.resolve('ffprobe', [vendor]);
+const binaries = require('../src/kit/binaries.cjs');
+// The app's own lookup, so this test follows the vendor naming the app does.
+const FFMPEG = binaries.binary('ffmpeg', { root: path.join(__dirname, '..'), allowPath: true });
+const FFPROBE = binaries.binary('ffprobe', { root: path.join(__dirname, '..'), allowPath: true });
 const MB = 1000 * 1000;
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-test-'));
@@ -80,6 +78,75 @@ test('the original is never touched', { timeout: 600000 }, async () => {
   assert.equal(fs.statSync(src).size, before.size, 'source size unchanged');
   assert.ok(before.bytes.equals(fs.readFileSync(src)), 'source bytes unchanged');
 });
+
+// How loud a file is: integrated loudness (LUFS) and mean volume (dB).
+function loudness(file) {
+  const r = spawnSync(FFMPEG, ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', 'ebur128=peak=true,volumedetect', '-f', 'null', '-'], { encoding: 'utf8' });
+  return {
+    lufs: Number(/Integrated loudness:\s+I:\s+(-?[\d.]+) LUFS/.exec(r.stderr)[1]),
+    peak: Number(/True peak:\s+Peak:\s+(-?[\d.]+) dBFS/.exec(r.stderr)[1]),
+    mean: Number(/mean_volume: (-?[\d.]+) dB/.exec(r.stderr)[1]),
+  };
+}
+
+for (const [label, channels] of [['mono', 1], ['stereo', 2]]) {
+  test(`a video with ${label} sound keeps its loudness and its channels`, { timeout: 120000 }, async () => {
+    const src = path.join(dir, `loud-${label}.mp4`);
+    execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y',
+      '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30:duration=6',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=6',
+      '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-b:a', '128k', '-ac', String(channels), src]);
+    const info = await engine.probe(FFPROBE, src);
+    const r = await engine.fitVideo({ ffmpeg: FFMPEG, file: src, info, targetBytes: 2 * MB });
+    const before = loudness(src);
+    const after = loudness(r.path);
+    assert.ok(Math.abs(after.lufs - before.lufs) <= 1, `loudness went from ${before.lufs} to ${after.lufs} LUFS`);
+    assert.ok(Math.abs(after.mean - before.mean) <= 1, `mean volume went from ${before.mean} to ${after.mean} dB`);
+    assert.equal((await engine.probe(FFPROBE, r.path)).channels, channels);
+  });
+}
+
+// A stereo clip fitted so tightly that its sound is made mono. The two
+// channels are two expressions of aevalsrc, over a picture or on their own.
+async function monoFit(label, exprs, kind) {
+  const src = path.join(dir, `down-${label}.${kind === 'video' ? 'mp4' : 'wav'}`);
+  execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y',
+    ...(kind === 'video' ? ['-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30:duration=20'] : []),
+    '-f', 'lavfi', '-i', `aevalsrc=exprs='${exprs}':s=48000:d=20`,
+    ...(kind === 'video' ? ['-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k'] : []),
+    src]);
+  const info = await engine.probe(FFPROBE, src);
+  const targetBytes = kind === 'video' ? 250 * 1000 : 130 * 1000;
+  const fit = kind === 'video' ? engine.fitVideo : engine.fitAudio;
+  const r = await fit({ ffmpeg: FFMPEG, file: src, info, targetBytes, outDir: dir, suffix: '-small' });
+  assert.equal((await engine.probe(FFPROBE, r.path)).channels, 1, 'made mono to fit');
+  return { r, before: loudness(src), after: loudness(r.path) };
+}
+
+const TONE = (hz, amp) => `${amp}*sin(2*PI*${hz}*t)`;
+
+for (const kind of ['video', 'audio']) {
+  for (const [label, exprs] of [
+    ['identical', `${TONE(440, 0.2)}|${TONE(440, 0.2)}`],
+    ['different', `${TONE(440, 0.2)}|${TONE(660, 0.2)}`],
+  ]) {
+    test(`${kind} with ${label} channels made mono keeps its loudness without clipping`, { timeout: 180000 }, async () => {
+      const { r, before, after } = await monoFit(`${kind}-${label}`, exprs, kind);
+      assert.ok(Math.abs(after.lufs - before.lufs) <= 1, `loudness went from ${before.lufs} to ${after.lufs} LUFS`);
+      assert.ok(after.peak <= -1, `true peak ${after.peak} dBTP`);
+      assert.equal(r.quieterDb, undefined);
+    });
+  }
+
+  test(`${kind} too loud to be brought back stays under -1 dBTP and says so`, { timeout: 180000 }, async () => {
+    const { r, before, after } = await monoFit(`${kind}-loud`, `${TONE(440, 0.85)}|${TONE(440, 0.85)}`, kind);
+    assert.ok(after.peak <= -1, `true peak ${after.peak} dBTP`);
+    assert.ok(r.quieterDb >= 0.5, `short by ${r.quieterDb}`);
+    assert.ok(Math.abs((before.lufs - after.lufs) - r.quieterDb) <= 0.3, `said ${r.quieterDb}, is ${before.lufs - after.lufs}`);
+    assert.match(plan.soundNote(r.quieterDb), /dB quieter than the original/);
+  });
+}
 
 test('a second file does not overwrite the first result', () => {
   const a = path.join(dir, 'clash.mp4');

@@ -17,11 +17,10 @@ const os = require('node:os');
 const path = require('node:path');
 
 const CLI = path.join(__dirname, '..', 'src', 'cli.cjs');
-const binaries = require('../src/binaries.cjs');
-const VENDOR = [path.join(__dirname, '..', 'vendor', 'ffmpeg')];
+const binaries = require('../src/kit/binaries.cjs');
 
 let FFMPEG;
-try { FFMPEG = binaries.resolve('ffmpeg', VENDOR); } catch (e) { FFMPEG = null; }
+try { FFMPEG = binaries.binary('ffmpeg', { root: path.join(__dirname, '..'), allowPath: true }); } catch (e) { FFMPEG = null; }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-cli-'));
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
@@ -85,7 +84,7 @@ test('stdin in, stdout out, and stdout carries only the file', { timeout: 300000
   const bytes = fs.statSync(out).size;
   assert.ok(bytes > 0 && bytes <= 2_000_000, `piped output was ${bytes} bytes`);
   // Not just any bytes: it has to be a real mp4
-  const probe = execFileSync(binaries.resolve('ffprobe', VENDOR),
+  const probe = execFileSync(binaries.binary('ffprobe', { root: path.join(__dirname, '..'), allowPath: true }),
     ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out], { encoding: 'utf8' });
   assert.ok(Number(probe.trim()) > 1, 'piped output is not a playable file');
 });

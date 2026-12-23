@@ -137,7 +137,7 @@
   },
   "{name} is not a video, picture or sound file that Just Fits can read.": {
     "where": [
-      "src/main.cjs:262"
+      "src/main.cjs:260"
     ],
     "context": [
       "return words.t('{name} is not a video, picture or sound file that Just Fits can read.', { name });"
@@ -201,8 +201,8 @@
   },
   "Cannot plan an encode without a duration": {
     "where": [
-      "src/plan.js:198",
-      "src/plan.js:248"
+      "src/plan.js:200",
+      "src/plan.js:250"
     ],
     "context": [
       "if (!(durationSec > 0)) throw new Error(planWords.t('Cannot plan an encode without a duration'));",
@@ -211,8 +211,8 @@
   },
   "Cannot plan an encode without a target size": {
     "where": [
-      "src/plan.js:199",
-      "src/plan.js:249"
+      "src/plan.js:201",
+      "src/plan.js:251"
     ],
     "context": [
       "if (!(targetBytes > 0)) throw new Error(planWords.t('Cannot plan an encode without a target size'));",
@@ -229,9 +229,9 @@
   },
   "Compressing": {
     "where": [
-      "src/engine.cjs:313",
-      "src/engine.cjs:375",
-      "src/engine.cjs:399"
+      "src/engine.cjs:390",
+      "src/engine.cjs:456",
+      "src/engine.cjs:480"
     ],
     "context": [
       "onProgress: (v) => onProgress({ stage: say().t('Compressing'), progress: 0.35 + v * 0.65, attempt }),",
@@ -375,7 +375,7 @@
   },
   "Just Fits is not allowed to open {name}.": {
     "where": [
-      "src/main.cjs:261"
+      "src/main.cjs:259"
     ],
     "context": [
       "if (code === 'denied') return words.t('Just Fits is not allowed to open {name}.', { name });"
@@ -391,7 +391,7 @@
   },
   "Looking at the video": {
     "where": [
-      "src/engine.cjs:304"
+      "src/engine.cjs:380"
     ],
     "context": [
       "onProgress: (v) => onProgress({ stage: say().t('Looking at the video'), progress: v * 0.35, attempt }),"
@@ -523,6 +523,14 @@
       "<p class=\"hint\" id=\"where-file\" data-t>The result is saved next to the original.</p>"
     ]
   },
+  "The sound is {db} dB quieter than the original: it was made mono to fit, and any louder would distort.": {
+    "where": [
+      "src/plan.js:347"
+    ],
+    "context": [
+      "return planWords.t('The sound is {db} dB quieter than the original: it was made mono to fit, and any louder would distort.', { db: quieterDb });"
+    ]
+  },
   "The usual one. A boosted server raises it for everyone in that server.": {
     "where": [
       "src/plan.js:67"
@@ -551,7 +559,7 @@
   },
   "This ffmpeg has no H.264 encoder (libx264), which video needs. Install a full ffmpeg build.": {
     "where": [
-      "src/engine.cjs:331"
+      "src/engine.cjs:408"
     ],
     "context": [
       "throw new Error(`${say().t('This ffmpeg has no H.264 encoder (libx264), which video needs. Install a full ffmpeg build.')}\\n${err.message}`);"
@@ -559,7 +567,7 @@
   },
   "This is long for {size}, so the picture will be softer than the original.": {
     "where": [
-      "src/plan.js:333"
+      "src/plan.js:335"
     ],
     "context": [
       "? planWords.t('This is long for {size}, so the picture will be softer than the original.', { size })"
@@ -567,7 +575,7 @@
   },
   "This is long for that size, so the picture will be softer than the original.": {
     "where": [
-      "src/plan.js:334"
+      "src/plan.js:336"
     ],
     "context": [
       ": planWords.t('This is long for that size, so the picture will be softer than the original.');"
@@ -575,7 +583,7 @@
   },
   "This is too long for {size}: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.": {
     "where": [
-      "src/plan.js:328"
+      "src/plan.js:330"
     ],
     "context": [
       "? planWords.t('This is too long for {size}: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.', { size })"
@@ -583,7 +591,7 @@
   },
   "This is too long for {size}: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.": {
     "where": [
-      "src/plan.js:322"
+      "src/plan.js:324"
     ],
     "context": [
       "? planWords.t('This is too long for {size}: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.', { size })"
@@ -591,7 +599,7 @@
   },
   "This is too long for that size: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.": {
     "where": [
-      "src/plan.js:329"
+      "src/plan.js:331"
     ],
     "context": [
       ": planWords.t('This is too long for that size: expect a small, blurry picture, and it may still come out over. A bigger target or a shorter clip would look far better.');"
@@ -599,7 +607,7 @@
   },
   "This is too long for that size: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.": {
     "where": [
-      "src/plan.js:323"
+      "src/plan.js:325"
     ],
     "context": [
       ": planWords.t('This is too long for that size: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.');"
@@ -615,7 +623,7 @@
   },
   "Trying harder": {
     "where": [
-      "src/engine.cjs:399"
+      "src/engine.cjs:480"
     ],
     "context": [
       "onProgress({ stage: attempt ? say().t('Trying harder') : say().t('Compressing'), progress: attempt / 5, attempt });"
@@ -623,7 +631,7 @@
   },
   "Video, images and sound": {
     "where": [
-      "src/main.cjs:214"
+      "src/main.cjs:212"
     ],
     "context": [
       "name: words.t('Video, images and sound'),"

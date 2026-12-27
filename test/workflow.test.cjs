@@ -68,7 +68,7 @@ test('the release published event is gone, since npm now follows in the same run
 test('each build fetches its own ffmpeg, kept between runs by the cache', () => {
   const b = job('build');
   assert.match(b, /actions\/cache@v4/);
-  assert.match(b, /key: ffmpeg-\$\{\{ matrix\.name \}\}-\$\{\{ hashFiles\('scripts\/fetch-ffmpeg\.mjs'\) \}\}/);
+  assert.match(b, /key: ffmpeg-\$\{\{ matrix\.name \}\}-\$\{\{ hashFiles\('scripts\/kit\/fetch-ffmpeg\.mjs'\) \}\}/);
   assert.match(b, /npm run fetch-ffmpeg -- \$\{\{ matrix\.fetch \}\}/);
   for (const flag of ['--mac', '--linux', '--win']) assert.ok(b.includes("fetch: '" + flag + "'"), flag);
   assert.doesNotMatch(code, /^  ffmpeg:/m);

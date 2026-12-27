@@ -9,7 +9,7 @@ const path = require('path');
 
 const root = path.resolve(__dirname, '..');
 const pkg = require('../package.json');
-const lib = require('../scripts/fetch-lib.cjs');
+const lib = require('../scripts/kit/fetch-lib.cjs');
 
 let passed = 0;
 function test(name, fn) {
@@ -50,14 +50,14 @@ test('a zip is unpacked with tar on Windows, which has no unzip, and unzip elsew
   assert.strictEqual(lib.unzipCommand('win32', 'a.zip', 'out')[0], 'tar');
   assert.strictEqual(lib.unzipCommand('darwin', 'a.zip', 'out')[0], 'unzip');
   assert.strictEqual(lib.unzipCommand('linux', 'a.zip', 'out')[0], 'unzip');
-  const mjs = fs.readFileSync(path.join(root, 'scripts', 'fetch-ffmpeg.mjs'), 'utf8');
+  const mjs = fs.readFileSync(path.join(root, 'scripts', 'kit', 'fetch-ffmpeg.mjs'), 'utf8');
   assert(!/sh\('unzip'/.test(mjs), 'the fetch never calls unzip directly');
 });
 
 test('the release refuses an npm package without the skill or its linker', () => {
   const yml = fs.readFileSync(path.join(root, '.github', 'workflows', 'release.yml'), 'utf8');
   assert(yml.includes("grep -q 'agents/skills/justfits/SKILL.md' pack.txt"));
-  assert(yml.includes("grep -q 'scripts/link-skill.cjs' pack.txt"));
+  assert(yml.includes("grep -q 'scripts/kit/link-skill.cjs' pack.txt"));
 });
 
 test('the Tool Belt\'s shared ffmpeg is found first, by the app and the command line', () => {
@@ -113,9 +113,9 @@ test('the configure line is read from -version, or from the bytes of a build tha
   const bin = Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(`%sconfiguration: ${line}`, 'latin1'), Buffer.from([0, 0x7f])]);
   assert.strictEqual(lib.configFromBytes(bin), line);
   assert.strictEqual(lib.configFromBytes(Buffer.from('nothing to see', 'latin1')), '');
-  const mjs = fs.readFileSync(path.join(root, 'scripts', 'fetch-ffmpeg.mjs'), 'utf8');
+  const mjs = fs.readFileSync(path.join(root, 'scripts', 'kit', 'fetch-ffmpeg.mjs'), 'utf8');
   assert(mjs.includes("process.argv.includes('--verify')"), 'the fetch has a --verify that checks without fetching');
-  assert.strictEqual((mjs.match(/return check\(|check\(path\.join/g) || []).length >= 4, true, 'every build is checked, fetched or found');
+  assert.strictEqual((mjs.match(/ check\((target|path\.join)/g) || []).length, 5, 'every build is checked, fetched or found: Mac, the pairs, shared Linux, and both kinds in --verify');
 });
 
 console.log(`scripts: ${passed} passed`);

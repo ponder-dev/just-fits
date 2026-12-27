@@ -11,9 +11,9 @@
  * never touches the network.
  */
 
-const { app, BrowserWindow, screen, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 // The frame: a dark title bar of the app's own on Windows and Linux, the traffic lights on a Mac.
-const { frame, dress } = require('./kit/window.cjs');
+const { frame, dress, fitToScreen, openLicences } = require('./kit/window.cjs');
 
 const path = require('node:path');
 
@@ -27,7 +27,7 @@ const fs = require('node:fs');
 const engine = require('./engine.cjs');
 const plan = require('./plan.js');
 const binaries = require('./kit/binaries.cjs');
-const { scan, places, others } = require('./scan.cjs');
+const { scan, places, others, EXTENSIONS } = require('./scan.cjs');
 
 // The window's language on this side too, so a picker's title and every
 // message sent to the window say the same language as the page. The window
@@ -54,7 +54,6 @@ let win = null;
 // The flow the window was opened for, if any (set in registerHandlers, before the first window).
 let beltTurn = null;
 let ctl = null;
-let licenceWindow = null;
 
 // Windows starts an Open window in Downloads, which is usually empty and,
 // filtered to video and images, shows nothing at all. So it starts where the
@@ -98,6 +97,10 @@ function registerHandlers({ argv = process.argv } = {}) {
     afterAnswer: () => { if (process.env.JUST_TEST_NO_WINDOW !== '1') setTimeout(() => app.quit(), 1500); },
   });
 
+  // The app ending with a file half done: ffmpeg is ended and what it had not
+  // finished removed, as the command line does when it is stopped.
+  app.on('will-quit', () => engine.stopAll());
+
   ipcMain.handle('targets', () => plan.targets());
 
   ipcMain.handle('probe', async (_e, file) => {
@@ -115,8 +118,7 @@ function registerHandlers({ argv = process.argv } = {}) {
       // Read fine but refused on purpose: its own sentence already names the file.
       // code: which kind of failure, for the window's short reason in a queue.
       if (err.code === 'animated-webp') return { ok: false, code: 'animated-webp', message: err.message };
-      const reason = String(err.message || err);
-      return { ok: false, code: probeCode(reason), message: probeMessage(file, reason) };
+      return { ok: false, ...engine.unread(err, String(file || ''), path.basename(String(file || ''))) };
     }
   });
 
@@ -145,11 +147,15 @@ function registerHandlers({ argv = process.argv } = {}) {
       if (where.folder && info.bytes <= targetBytes) {
         const to = engine.outputPath(path.join(where.outDir, path.basename(file)), path.extname(file), fs.existsSync, where.suffix);
         await fs.promises.copyFile(file, to, fs.constants.COPYFILE_EXCL);
+        engine.keepDates(file, to);
         return { ok: true, copied: true, path: to, bytes: info.bytes, before: info.bytes, kind: info.kind, folder: where.folder };
       }
       const args = { ffmpeg: binary('ffmpeg'), file, info, targetBytes, onProgress, ctl, outDir: where.outDir, suffix: where.suffix };
       const result = info.kind === 'image' ? await engine.fitImage(args) : info.kind === 'audio' ? await engine.fitAudio(args) : await engine.fitVideo(args);
-      return { ok: true, ...result, before: info.bytes, kind: info.kind, folder: where.folder, note: info.kind === 'video' || info.kind === 'audio' ? [plan.lengthNote(result.plan), plan.soundNote(result.quieterDb)].filter(Boolean).join(' ') : '' };
+      // The size as the window writes one: 2 MB, 1.5 GB.
+      const size = targetBytes >= 1e9 ? `${+(targetBytes / 1e9).toFixed(1)} GB` : targetBytes >= 1e6 ? `${+(targetBytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(targetBytes / 1000))} KB`;
+      const notes = [plan.noteBefore(info, targetBytes, size), ...await engine.resultNotes(binary('ffprobe'), info, result)];
+      return { ok: true, ...result, before: info.bytes, kind: info.kind, folder: where.folder, note: notes.filter(Boolean).join(' ') };
     } catch (err) {
       // Stopped or failed: a results folder made for this file and left empty
       // goes again, up to the results folder itself, so nothing empty is left.
@@ -184,21 +190,8 @@ function registerHandlers({ argv = process.argv } = {}) {
   // (electron-builder packs agents/) as from source.
   ipcMain.handle('skill-text', () => fs.promises.readFile(path.join(__dirname, '..', 'agents', 'skills', 'justfits', 'SKILL.md'), 'utf8'));
 
-  // The GPL wants its notices readable by whoever has the app, not just by
-  // whoever finds the repo, so they open in a window of their own.
-  ipcMain.handle('open-licences', () => {
-    if (licenceWindow && !licenceWindow.isDestroyed()) return licenceWindow.focus();
-    licenceWindow = new BrowserWindow({
-      width: 720,
-      height: 680,
-      title: words.t('Licences and credits'),
-      ...frame(),
-      webPreferences: { contextIsolation: true, nodeIntegration: false },
-    });
-    dress(licenceWindow);
-    licenceWindow.setMenuBarVisibility(false);
-    licenceWindow.loadFile(path.join(__dirname, 'renderer', 'licenses.html'));
-  });
+  // The GPL's notices, readable by whoever has the app, in a window of their own.
+  ipcMain.handle('open-licences', () => openLicences(path.join(__dirname, 'renderer', 'licenses.html'), words.t('Licences and credits')));
 
   // Files and folders, several at once. Windows and Linux cannot offer files
   // and folders in one window (asked for both, they show a folder picker), so
@@ -210,8 +203,7 @@ function registerHandlers({ argv = process.argv } = {}) {
       properties: process.platform === 'darwin' ? ['openFile', 'openDirectory', 'multiSelections'] : ['openFile', 'multiSelections'],
       filters: [{
         name: words.t('Video, images and sound'),
-        extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'jpg', 'jpeg', 'png', 'heic', 'webp', 'gif',
-          'mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'aif', 'aiff'],
+        extensions: [...EXTENSIONS].map((e) => e.slice(1)),
       }],
     });
     if (r.canceled || !r.filePaths.length) return [];
@@ -241,38 +233,6 @@ function registerHandlers({ argv = process.argv } = {}) {
     // window points to Just Zip for.
     return { ...found, others: found.folders ? await others(list) : false, single: list.length === 1 && found.folders === 0 };
   });
-  }
-
-  // ffprobe's reason starts with the whole path ("C:\Users\...\clip.mp4:
-  // Invalid data found when processing input"), which in the window is long,
-  // technical and wraps across the error box. The window says it as a sentence
-  // that names the file. The command line keeps ffprobe's words, for scripts.
-  function probeCode(reason) {
-    if (/no such file/i.test(reason)) return 'missing';
-    if (/permission denied|operation not permitted/i.test(reason)) return 'denied';
-    return 'unreadable';
-  }
-  function probeMessage(file, reason) {
-    const name = path.basename(String(file || ''));
-    const code = probeCode(reason);
-    if (code === 'missing') return words.t('Could not find {name}. It may have been moved or deleted.', { name });
-    if (code === 'denied') return words.t('Just Fits is not allowed to open {name}.', { name });
-    return words.t('{name} is not a video, picture or sound file that Just Fits can read.', { name });
-  }
-
-
-  // A laptop at 1366x768 has about 728 pixels of height left for a window once
-  // the taskbar (or the menu bar and Dock) is taken off, and a window opened
-  // taller than that put the bottom of the screen, the main button included,
-  // out of reach under the taskbar. So the window, and its minimum, are fitted
-  // to the work area of the screen it opens on.
-  function fitToScreen(opts) {
-    const area = screen.getPrimaryDisplay().workAreaSize;
-    const fit = { ...opts };
-    for (const [key, side] of [['width', 'width'], ['height', 'height'], ['minWidth', 'width'], ['minHeight', 'height']]) {
-      if (typeof fit[key] === 'number') fit[key] = Math.min(fit[key], area[side]);
-    }
-    return fit;
   }
 
   function createWindow() {
@@ -314,4 +274,4 @@ function registerHandlers({ argv = process.argv } = {}) {
     });
   }
 
-  module.exports = { registerHandlers, binary, probeMessage, probeCode, turn: () => beltTurn };
+  module.exports = { registerHandlers, binary, turn: () => beltTurn };

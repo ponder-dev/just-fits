@@ -237,7 +237,7 @@ test('a rotated tiled HEIC reads in the shape it is shown', { skip: process.plat
   const portrait = await engine.probe(standIn('grid-portrait-ffprobe', -90), photo);
   assert.equal(portrait.width, 3024);
   assert.equal(portrait.height, 4032);
-  assert.equal(portrait.grid, true);
+  assert.equal(portrait.shown.stream, 'g:0');
 
   const onGroup = await engine.probe(standIn('grid-portrait-group-ffprobe', -90, true), photo);
   assert.equal(onGroup.width, 3024, 'the turn on the group, as newer ffprobe builds give it');
@@ -285,13 +285,14 @@ function heifWithOrientation(orientation, { irot = false } = {}) {
 }
 
 test('a HEIC whose turn is only in its EXIF is read upright and turned', { skip: process.platform === 'win32' && 'the stand-in is a shell script', timeout: 120000 }, async () => {
-  const heif = require('../src/heif.cjs');
+  const { orientation } = require('../src/kit/picture.cjs');
+  const turnOf = (file) => orientation(fs.readFileSync(file));
   const write = (name, bytes) => { const f = path.join(dir, name); fs.writeFileSync(f, bytes); return f; };
   const exifOnly = write('exif6.heic', heifWithOrientation(6));
-  assert.equal(heif.heifOrientation(exifOnly), 6);
+  assert.equal(turnOf(exifOnly), 6);
   // A rotation box already carries the turn: ffmpeg applies it, so it is not turned twice.
-  assert.equal(heif.heifOrientation(write('irot.heic', heifWithOrientation(6, { irot: true }))), 1);
-  assert.equal(heif.heifOrientation(write('upright.heic', heifWithOrientation(1))), 1);
+  assert.equal(turnOf(write('irot.heic', heifWithOrientation(6, { irot: true }))), 1);
+  assert.equal(turnOf(write('upright.heic', heifWithOrientation(1))), 1);
 
   const ffprobe = path.join(dir, 'exif-only-ffprobe');
   fs.writeFileSync(ffprobe, `#!/bin/sh\ncat <<'JSON'\n${JSON.stringify({
@@ -302,15 +303,15 @@ test('a HEIC whose turn is only in its EXIF is read upright and turned', { skip:
   const info = await engine.probe(ffprobe, exifOnly);
   assert.equal(info.width, 3024);
   assert.equal(info.height, 4032);
-  assert.equal(info.orientation, 6);
+  assert.deepEqual(info.shown.filters, ['transpose=1']);
   const flat = await engine.probe(ffprobe, write('upright2.heic', heifWithOrientation(1)));
   assert.equal(flat.width, 4032);
-  assert.equal(flat.orientation, undefined);
+  assert.deepEqual(flat.shown.filters, []);
 
   // The turn itself, with the real ffmpeg: a landscape picture asked to turn 6 comes out portrait.
   const src = path.join(dir, 'wide.png');
   execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=400x200', '-frames:v', '1', src]);
-  const out = await engine.fitImage({ ffmpeg: FFMPEG, file: src, info: { width: 200, height: 400, orientation: 6 }, targetBytes: 5 * MB, outDir: dir, suffix: '-turned' });
+  const out = await engine.fitImage({ ffmpeg: FFMPEG, file: src, info: { width: 200, height: 400, shown: { input: ['-noautorotate', '-i', src], stream: '0', filters: ['transpose=1'] } }, targetBytes: 5 * MB, outDir: dir, suffix: '-turned' });
   const size = execFileSync(FFPROBE, ['-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', out.path]).toString().trim();
   assert.equal(size, '200,400');
 });
@@ -404,4 +405,54 @@ test('cover art is left out and tags are kept, and an mp3 with art still counts 
   const streams = JSON.parse(execFileSync(FFPROBE, ['-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', r.path]).toString());
   assert.deepEqual(streams.streams.map((s) => s.codec_type), ['audio']);
   assert.equal(streams.format.tags && streams.format.tags.title, 'Sine');
+});
+
+const streamSize = (file) => execFileSync(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file]).toString().trim();
+const lavfi = (name, source, ...args) => {
+  const out = path.join(dir, name);
+  execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', source, ...args, out]);
+  return out;
+};
+
+test('a portrait JPEG turned only by its EXIF tag comes out portrait', { timeout: 120000 }, async () => {
+  const wide = fs.readFileSync(lavfi('untagged.jpg', 'testsrc2=size=800x600', '-frames:v', '1'));
+  // An EXIF block with one entry: Orientation 6, a quarter turn.
+  const exif = Buffer.concat([Buffer.from('Exif\0\0'), Buffer.from([0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0])]);
+  const head = Buffer.from([0xff, 0xe1, 0, exif.length + 2]);
+  const src = path.join(dir, 'turned.jpg');
+  fs.writeFileSync(src, Buffer.concat([wide.subarray(0, 2), head, exif, wide.subarray(2)]));
+  const info = await engine.probe(FFPROBE, src);
+  assert.deepEqual([info.width, info.height], [600, 800]);
+  const r = await engine.fitImage({ ffmpeg: FFMPEG, file: src, info, targetBytes: 15 * 1000 });
+  const [w, h] = streamSize(r.path).split(',').map(Number);
+  assert.ok(h > w, `the result is ${w}x${h}, not portrait`);
+});
+
+test('a picture that has to be shrunk still uses most of the limit', { timeout: 300000 }, async () => {
+  const src = lavfi('noisy.png', 'testsrc2=size=2016x1512', '-vf', 'noise=alls=20:allf=u', '-frames:v', '1');
+  const info = await engine.probe(FFPROBE, src);
+  const target = 75 * 1000;
+  const r = await engine.fitImage({ ffmpeg: FFMPEG, file: src, info, targetBytes: target });
+  assert.ok(r.bytes <= target, `landed at ${r.bytes}`);
+  assert.ok(r.bytes >= target * 0.8, `used ${r.bytes} of ${target} at ${r.plan.width}x${r.plan.height}`);
+  assert.equal(streamSize(r.path), `${r.plan.width},${r.plan.height}`);
+});
+
+test('a still GIF over the limit is fitted to a JPEG', { timeout: 120000 }, async () => {
+  const src = lavfi('still.gif', 'testsrc2=size=800x600', '-vf', 'noise=alls=30:allf=u', '-frames:v', '1');
+  const info = await engine.probe(FFPROBE, src);
+  const r = await engine.fitImage({ ffmpeg: FFMPEG, file: src, info, targetBytes: 100 * 1000 });
+  assert.ok(r.bytes <= 100 * 1000, `landed at ${r.bytes}`);
+});
+
+test('a file that stops part way is refused, not read as whole', async () => {
+  const whole = fs.readFileSync(lavfi('uncut.png', 'testsrc2=size=640x480', '-frames:v', '1'));
+  const src = path.join(dir, 'half.png');
+  fs.writeFileSync(src, whole.subarray(0, whole.length >> 1));
+  await assert.rejects(engine.probe(FFPROBE, src), { code: 'cut-off' });
+});
+
+test('a result whose notes cannot be read still stands, without the note', async () => {
+  const notes = await engine.resultNotes(FFPROBE, { kind: 'video' }, { path: path.join(dir, 'gone.mp4') });
+  assert.ok(Array.isArray(notes) && !notes.some((n) => /Kept from/.test(n)), JSON.stringify(notes));
 });

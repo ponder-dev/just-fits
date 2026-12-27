@@ -9,7 +9,7 @@
   },
   "{before} to {after} in {n} minute|{before} to {after} in {n} minutes": {
     "where": [
-      "src/renderer/app.js:768"
+      "src/renderer/app.js:779"
     ],
     "context": [
       ": tn(Math.round(took / 60), '{before} to {after} in {n} minute', '{before} to {after} in {n} minutes', sizes);"
@@ -17,7 +17,7 @@
   },
   "{before} to {after} in {n} second|{before} to {after} in {n} seconds": {
     "where": [
-      "src/renderer/app.js:767"
+      "src/renderer/app.js:778"
     ],
     "context": [
       ": took < 60 ? tn(took, '{before} to {after} in {n} second', '{before} to {after} in {n} seconds', sizes)"
@@ -49,7 +49,7 @@
   },
   "{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.": {
     "where": [
-      "src/plan.js:86"
+      "src/plan.js:90"
     ],
     "context": [
       "? w.t('{limit}MB limit, but base64 encoding adds about 37% in transit, so the file has to be smaller than that.', { limit: t.limitMb })"
@@ -57,7 +57,7 @@
   },
   "{n} already small enough|{n} already small enough": {
     "where": [
-      "src/renderer/app.js:749"
+      "src/renderer/app.js:760"
     ],
     "context": [
       "if (skipped) parts.push(tn(skipped, '{n} already small enough', '{n} already small enough'));"
@@ -73,7 +73,7 @@
   },
   "{n} could not be read or fitted|{n} could not be read or fitted": {
     "where": [
-      "src/renderer/app.js:751"
+      "src/renderer/app.js:762"
     ],
     "context": [
       "if (failed) parts.push(tn(failed, '{n} could not be read or fitted', '{n} could not be read or fitted'));"
@@ -81,7 +81,7 @@
   },
   "{n} could not get under {limit}|{n} could not get under {limit}": {
     "where": [
-      "src/renderer/app.js:750"
+      "src/renderer/app.js:761"
     ],
     "context": [
       "if (over) parts.push(tn(over, '{n} could not get under {limit}', '{n} could not get under {limit}', { limit: human(target) }));"
@@ -89,7 +89,7 @@
   },
   "{n} fitted|{n} fitted": {
     "where": [
-      "src/renderer/app.js:748"
+      "src/renderer/app.js:759"
     ],
     "context": [
       "if (fitted || (!skipped && !over && !failed)) parts.push(tn(fitted, '{n} fitted', '{n} fitted'));"
@@ -129,18 +129,36 @@
   },
   "{name} is an animated WebP, which Just Fits cannot shrink without losing the animation. Convert it to a video first.": {
     "where": [
-      "src/engine.cjs:135"
+      "src/engine.cjs:182"
     ],
     "context": [
       "throw Object.assign(new Error(say().t('{name} is an animated WebP, which Just Fits cannot shrink without losing the animation. Convert it to a video first.', { name: path.basename(file) })), { code: 'animated-webp' });"
     ]
   },
-  "{name} is not a video, picture or sound file that Just Fits can read.": {
+  "{name} is damaged or incomplete: the file stops part way.": {
     "where": [
-      "src/main.cjs:260"
+      "src/engine.cjs:168"
     ],
     "context": [
-      "return words.t('{name} is not a video, picture or sound file that Just Fits can read.', { name });"
+      "if (err.code === 'cut-off') return why('cut-off', say().t('{name} is damaged or incomplete: the file stops part way.', { name }));"
+    ]
+  },
+  "{name} is empty.": {
+    "where": [
+      "src/engine.cjs:171"
+    ],
+    "context": [
+      "try { if (!fs.statSync(file).size) return why('empty', say().t('{name} is empty.', { name })); } catch { /* said below */ }"
+    ]
+  },
+  "{name} is not a video, picture or sound file that Just Fits can read.": {
+    "where": [
+      "src/engine.cjs:172",
+      "src/engine.cjs:186"
+    ],
+    "context": [
+      "return why('unreadable', say().t('{name} is not a video, picture or sound file that Just Fits can read.', { name }));",
+      "throw Object.assign(new Error(say().t('{name} is not a video, picture or sound file that Just Fits can read.', { name: path.basename(file) })), { code: 'cut-off' });"
     ]
   },
   "{size}, under the {limit} limit. Nothing to do.": {
@@ -193,7 +211,7 @@
   },
   "An animated WebP, which it cannot shrink": {
     "where": [
-      "src/renderer/app.js:638"
+      "src/renderer/app.js:646"
     ],
     "context": [
       "if (code === 'animated-webp') return t('An animated WebP, which it cannot shrink');"
@@ -201,8 +219,8 @@
   },
   "Cannot plan an encode without a duration": {
     "where": [
-      "src/plan.js:200",
-      "src/plan.js:250"
+      "src/plan.js:211",
+      "src/plan.js:261"
     ],
     "context": [
       "if (!(durationSec > 0)) throw new Error(planWords.t('Cannot plan an encode without a duration'));",
@@ -211,12 +229,20 @@
   },
   "Cannot plan an encode without a target size": {
     "where": [
-      "src/plan.js:201",
-      "src/plan.js:251"
+      "src/plan.js:212",
+      "src/plan.js:262"
     ],
     "context": [
       "if (!(targetBytes > 0)) throw new Error(planWords.t('Cannot plan an encode without a target size'));",
       "if (!(targetBytes > 0)) throw new Error(planWords.t('Cannot plan an encode without a target size'));"
+    ]
+  },
+  "comment": {
+    "where": [
+      "src/plan.js:370"
+    ],
+    "context": [
+      "const names = { location: planWords.t('location'), title: planWords.t('title'), comment: planWords.t('comment') };"
     ]
   },
   "Compress": {
@@ -229,9 +255,9 @@
   },
   "Compressing": {
     "where": [
-      "src/engine.cjs:390",
-      "src/engine.cjs:456",
-      "src/engine.cjs:480"
+      "src/engine.cjs:495",
+      "src/engine.cjs:562",
+      "src/engine.cjs:603"
     ],
     "context": [
       "onProgress: (v) => onProgress({ stage: say().t('Compressing'), progress: 0.35 + v * 0.65, attempt }),",
@@ -249,11 +275,11 @@
   },
   "Could not read that file": {
     "where": [
-      "src/engine.cjs:88",
-      "src/engine.cjs:164"
+      "src/engine.cjs:120",
+      "src/engine.cjs:215"
     ],
     "context": [
-      "child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(reason() || say().t('Could not read that file')))));",
+      "else reject(new Error(reason() || say().t('Could not read that file')));",
       "if (!(durationSec > 0)) throw new Error(say().t('Could not read that file'));"
     ]
   },
@@ -265,9 +291,17 @@
       ": { ok: false, message: t('Could not tell where that file is. Try \"Choose a file\" instead.') };"
     ]
   },
+  "Damaged or incomplete": {
+    "where": [
+      "src/renderer/app.js:648"
+    ],
+    "context": [
+      "if (code === 'cut-off') return t('Damaged or incomplete');"
+    ]
+  },
   "Discord, free account": {
     "where": [
-      "src/plan.js:66"
+      "src/plan.js:70"
     ],
     "context": [
       "{ id: 'discord', group: 'Discord', label: w.t('Discord, free account'), mb: 10,"
@@ -275,7 +309,7 @@
   },
   "Discord, level 3 boosted server": {
     "where": [
-      "src/plan.js:69"
+      "src/plan.js:73"
     ],
     "context": [
       "{ id: 'discord-boost3', group: 'Discord', label: w.t('Discord, level 3 boosted server'), mb: 100,"
@@ -291,7 +325,7 @@
   },
   "Done. {results}.": {
     "where": [
-      "src/renderer/app.js:757"
+      "src/renderer/app.js:768"
     ],
     "context": [
       "else title = t('Done. {results}.', { results });"
@@ -325,17 +359,25 @@
   },
   "Email": {
     "where": [
-      "src/plan.js:73",
-      "src/plan.js:74"
+      "src/plan.js:77",
+      "src/plan.js:78"
     ],
     "context": [
       "{ id: 'gmail', group: w.t('Email'), label: 'Gmail', limitMb: 25, encoded: true },",
       "{ id: 'outlook', group: w.t('Email'), label: w.t('Outlook and Microsoft 365'), limitMb: 20, encoded: true },"
     ]
   },
+  "Empty": {
+    "where": [
+      "src/renderer/app.js:649"
+    ],
+    "context": [
+      "if (code === 'empty') return t('Empty');"
+    ]
+  },
   "Fitting {at} of {total}": {
     "where": [
-      "src/renderer/app.js:625"
+      "src/renderer/app.js:633"
     ],
     "context": [
       ": t('Fitting {at} of {total}', at),"
@@ -343,7 +385,7 @@
   },
   "Fitting {at} of {total}, attempt {n}": {
     "where": [
-      "src/renderer/app.js:624"
+      "src/renderer/app.js:632"
     ],
     "context": [
       ": p && p.attempt > 0 ? t('Fitting {at} of {total}, attempt {n}', { ...at, n: p.attempt + 1 })"
@@ -359,7 +401,7 @@
   },
   "It already fits under {limit}.|All {n} already fit under {limit}.": {
     "where": [
-      "src/renderer/app.js:756"
+      "src/renderer/app.js:767"
     ],
     "context": [
       "else if (skipped === items.length) title = tn(items.length, 'It already fits under {limit}.', 'All {n} already fit under {limit}.', { limit: human(target) });"
@@ -367,7 +409,7 @@
   },
   "It was moved or deleted": {
     "where": [
-      "src/renderer/app.js:639"
+      "src/renderer/app.js:647"
     ],
     "context": [
       "if (code === 'missing') return t('It was moved or deleted');"
@@ -375,10 +417,10 @@
   },
   "Just Fits is not allowed to open {name}.": {
     "where": [
-      "src/main.cjs:259"
+      "src/engine.cjs:170"
     ],
     "context": [
-      "if (code === 'denied') return words.t('Just Fits is not allowed to open {name}.', { name });"
+      "if (/permission denied|operation not permitted/i.test(reason)) return why('denied', say().t('Just Fits is not allowed to open {name}.', { name }));"
     ]
   },
   "Just Fits shrinks videos, pictures and sound. To send this as it is, Just Zip packs it into one file.": {
@@ -389,9 +431,25 @@
       "familyHint.show('justzip', t('Just Fits shrinks videos, pictures and sound. To send this as it is, Just Zip packs it into one file.'));"
     ]
   },
+  "Kept from the original: {names}.": {
+    "where": [
+      "src/plan.js:371"
+    ],
+    "context": [
+      "return planWords.t('Kept from the original: {names}.', { names: kept.map((n) => names[n]).join(', ') });"
+    ]
+  },
+  "location": {
+    "where": [
+      "src/plan.js:370"
+    ],
+    "context": [
+      "const names = { location: planWords.t('location'), title: planWords.t('title'), comment: planWords.t('comment') };"
+    ]
+  },
   "Looking at the video": {
     "where": [
-      "src/engine.cjs:380"
+      "src/engine.cjs:484"
     ],
     "context": [
       "onProgress: (v) => onProgress({ stage: say().t('Looking at the video'), progress: v * 0.35, attempt }),"
@@ -407,11 +465,11 @@
   },
   "Messaging": {
     "where": [
-      "src/plan.js:76",
-      "src/plan.js:78",
-      "src/plan.js:79",
       "src/plan.js:80",
-      "src/plan.js:81"
+      "src/plan.js:82",
+      "src/plan.js:83",
+      "src/plan.js:84",
+      "src/plan.js:85"
     ],
     "context": [
       "{ id: 'whatsapp', group: w.t('Messaging'), label: w.t('WhatsApp video'), mb: 16,",
@@ -429,7 +487,7 @@
   },
   "Not a video, picture or sound file Just Fits can read": {
     "where": [
-      "src/renderer/app.js:637"
+      "src/renderer/app.js:645"
     ],
     "context": [
       "if (code === 'unreadable') return t('Not a video, picture or sound file Just Fits can read');"
@@ -445,7 +503,7 @@
   },
   "Outlook and Microsoft 365": {
     "where": [
-      "src/plan.js:74"
+      "src/plan.js:78"
     ],
     "context": [
       "{ id: 'outlook', group: w.t('Email'), label: w.t('Outlook and Microsoft 365'), limitMb: 20, encoded: true },"
@@ -453,7 +511,7 @@
   },
   "Saved {n} file in {folder}, {beside}|Saved {n} files in {folder}, {beside}": {
     "where": [
-      "src/renderer/app.js:779"
+      "src/renderer/app.js:790"
     ],
     "context": [
       "where = tn(written.length - besideCount, 'Saved {n} file in {folder}, {beside}', 'Saved {n} files in {folder}, {beside}', {"
@@ -461,7 +519,7 @@
   },
   "Sending it as a document instead allows up to 2GB.": {
     "where": [
-      "src/plan.js:77"
+      "src/plan.js:81"
     ],
     "context": [
       "note: w.t('Sending it as a document instead allows up to 2GB.') },"
@@ -469,7 +527,7 @@
   },
   "Server boosts count even if you have no Nitro yourself.": {
     "where": [
-      "src/plan.js:70"
+      "src/plan.js:74"
     ],
     "context": [
       "note: w.t('Server boosts count even if you have no Nitro yourself.') },"
@@ -477,7 +535,7 @@
   },
   "Stopped after {done} of {total}. {results}.": {
     "where": [
-      "src/renderer/app.js:755"
+      "src/renderer/app.js:766"
     ],
     "context": [
       "else if (stoppedAt !== null) title = t('Stopped after {done} of {total}. {results}.', { done: tried, total: items.length, results });"
@@ -507,9 +565,17 @@
       "title: t('That already fits.'),"
     ]
   },
+  "The cover picture was left out.": {
+    "where": [
+      "src/plan.js:361"
+    ],
+    "context": [
+      "if (lost.cover) notes.push(planWords.t('The cover picture was left out.'));"
+    ]
+  },
   "The file could not be fitted. The list says why.|None of the {n} files could be fitted. The list says why for each.": {
     "where": [
-      "src/renderer/app.js:739"
+      "src/renderer/app.js:750"
     ],
     "context": [
       "run.failed(tn(items.length, 'The file could not be fitted. The list says why.', 'None of the {n} files could be fitted. The list says why for each.'));"
@@ -525,15 +591,31 @@
   },
   "The sound is {db} dB quieter than the original: it was made mono to fit, and any louder would distort.": {
     "where": [
-      "src/plan.js:347"
+      "src/plan.js:354"
     ],
     "context": [
       "return planWords.t('The sound is {db} dB quieter than the original: it was made mono to fit, and any louder would distort.', { db: quieterDb });"
     ]
   },
+  "The sound is muffled: much of the treble was lost.": {
+    "where": [
+      "src/plan.js:363"
+    ],
+    "context": [
+      "if (lost.muffled && !(p && p.sound && p.hopeless)) notes.push(planWords.t('The sound is muffled: much of the treble was lost.'));"
+    ]
+  },
+  "The sound went from {from} channels to {to}.": {
+    "where": [
+      "src/plan.js:362"
+    ],
+    "context": [
+      "if (lost.to < lost.from && !(quieterDb > 0)) notes.push(planWords.t('The sound went from {from} channels to {to}.', { from: lost.from, to: lost.to }));"
+    ]
+  },
   "The usual one. A boosted server raises it for everyone in that server.": {
     "where": [
-      "src/plan.js:67"
+      "src/plan.js:71"
     ],
     "context": [
       "note: w.t('The usual one. A boosted server raises it for everyone in that server.') },"
@@ -549,8 +631,8 @@
   },
   "There is no picture in that file": {
     "where": [
-      "src/engine.cjs:175",
-      "src/engine.cjs:178"
+      "src/engine.cjs:228",
+      "src/engine.cjs:231"
     ],
     "context": [
       "if (!video) throw new Error(say().t('There is no picture in that file'));",
@@ -559,7 +641,7 @@
   },
   "This ffmpeg has no H.264 encoder (libx264), which video needs. Install a full ffmpeg build.": {
     "where": [
-      "src/engine.cjs:408"
+      "src/engine.cjs:514"
     ],
     "context": [
       "throw new Error(`${say().t('This ffmpeg has no H.264 encoder (libx264), which video needs. Install a full ffmpeg build.')}\\n${err.message}`);"
@@ -613,6 +695,14 @@
       ": planWords.t('This is too long for that size: the sound will be thin and muffled, and it may still come out over. A bigger target or a shorter recording would sound far better.');"
     ]
   },
+  "title": {
+    "where": [
+      "src/plan.js:370"
+    ],
+    "context": [
+      "const names = { location: planWords.t('location'), title: planWords.t('title'), comment: planWords.t('comment') };"
+    ]
+  },
   "To send them as one file, try Just Zip.": {
     "where": [
       "src/renderer/app.js:331"
@@ -623,7 +713,7 @@
   },
   "Trying harder": {
     "where": [
-      "src/engine.cjs:480"
+      "src/engine.cjs:603"
     ],
     "context": [
       "onProgress({ stage: attempt ? say().t('Trying harder') : say().t('Compressing'), progress: attempt / 5, attempt });"
@@ -631,7 +721,7 @@
   },
   "Video, images and sound": {
     "where": [
-      "src/main.cjs:212"
+      "src/main.cjs:205"
     ],
     "context": [
       "name: words.t('Video, images and sound'),"
@@ -639,7 +729,7 @@
   },
   "WhatsApp video": {
     "where": [
-      "src/plan.js:76"
+      "src/plan.js:80"
     ],
     "context": [
       "{ id: 'whatsapp', group: w.t('Messaging'), label: w.t('WhatsApp video'), mb: 16,"

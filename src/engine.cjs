@@ -16,7 +16,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 const plan = require('./plan.js');
-const { heifOrientation, orientationFilters } = require('./heif.cjs');
+const { picture, graph } = require('./kit/picture.cjs');
+const { cutOff } = require('./kit/cut-off.cjs');
 
 // What this file says to a person goes through plan's words (plan.useWords):
 // English for the command line, the window's language once main hands its
@@ -37,12 +38,38 @@ function control() {
   } };
 }
 
+// What is running, and how to remove each file that is not finished yet, for
+// a command line that is told to stop. After stopAll() nothing here settles,
+// so the caller goes no further while it says what was saved and exits.
+const running = new Set();
+const unfinished = new Set();
+let stopped = false;
+
+function start(bin, args) {
+  const child = spawn(bin, args, { windowsHide: true });
+  running.add(child);
+  child.on('close', () => running.delete(child));
+  return child;
+}
+
+function stopAll() {
+  stopped = true;
+  for (const child of running) child.kill('SIGKILL');
+  // Windows holds a file a moment after its program is ended, so a few goes.
+  for (let i = 0; i < 40 && [...unfinished].filter((remove) => !remove()).length; i++) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+}
+
+const isGone = (err) => err.code === 'ENOENT';
+
 function run(bin, args, { onProgress, durationSec, ctl } = {}) {
   return new Promise((resolve, reject) => {
     // Cancel pressed before this started (while the file was being read, say):
     // nothing is spawned, or the press would be lost and the encode would run on.
     if (ctl && ctl.cancelled) return reject(Object.assign(new Error('Cancelled'), { cancelled: true }));
-    const child = spawn(bin, args, { windowsHide: true });
+    if (stopped) return;
+    const child = start(bin, args);
     if (ctl) ctl.child = child;
     let stderr = '';
 
@@ -61,6 +88,7 @@ function run(bin, args, { onProgress, durationSec, ctl } = {}) {
 
     child.on('error', reject);
     child.on('close', (code) => {
+      if (stopped) return;
       if (ctl) ctl.child = null;
       if (ctl && ctl.cancelled) return reject(Object.assign(new Error('Cancelled'), { cancelled: true }));
       if (code !== 0) {
@@ -74,7 +102,8 @@ function run(bin, args, { onProgress, durationSec, ctl } = {}) {
 
 function ffprobeOut(ffprobe, args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(ffprobe, args, { windowsHide: true });
+    if (stopped) return;
+    const child = start(ffprobe, args);
     let out = '';
     let err = '';
     child.stdout.on('data', (c) => { out += c; });
@@ -85,7 +114,11 @@ function ffprobeOut(ffprobe, args) {
     // and means nothing to a person or a script; the line after it says why.
     const reason = () => err.split('\n').map((l) => l.trim())
       .filter((l) => l && !/^\[[^\]]* @ 0x[0-9a-f]+\]/i.test(l)).pop();
-    child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(reason() || say().t('Could not read that file')))));
+    child.on('close', (code) => {
+      if (stopped) return;
+      if (code === 0) resolve(out);
+      else reject(new Error(reason() || say().t('Could not read that file')));
+    });
   });
 }
 
@@ -127,12 +160,30 @@ function isAnimatedWebp(file) {
   }
 }
 
-async function probe(ffprobe, file) {
+// Why a file could not be read, as plainly as can be told: the same sentence
+// for the window and the command line, and a code for the window's short one.
+function unread(err, file, name) {
+  const reason = String(err.message || err);
+  const why = (code, message) => ({ code, message });
+  if (err.code === 'cut-off') return why('cut-off', say().t('{name} is damaged or incomplete: the file stops part way.', { name }));
+  if (/no such file/i.test(reason)) return why('missing', say().t('Could not find {name}. It may have been moved or deleted.', { name }));
+  if (/permission denied|operation not permitted/i.test(reason)) return why('denied', say().t('Just Fits is not allowed to open {name}.', { name }));
+  try { if (!fs.statSync(file).size) return why('empty', say().t('{name} is empty.', { name })); } catch { /* said below */ }
+  return why('unreadable', say().t('{name} is not a video, picture or sound file that Just Fits can read.', { name }));
+}
+
+async function probe(ffprobe, given) {
+  // A whole path, so ffmpeg never reads "12:30.jpg" as a protocol or "-clip.mp4" as an option.
+  const file = path.resolve(given);
   // ffmpeg reads only the first frame of an animated WebP, so it would come
   // out as one still JPEG while saying it worked. Refused instead, from the
   // file's own header, whatever this ffprobe makes of it.
   if (isAnimatedWebp(file)) {
     throw Object.assign(new Error(say().t('{name} is an animated WebP, which Just Fits cannot shrink without losing the animation. Convert it to a video first.', { name: path.basename(file) })), { code: 'animated-webp' });
+  }
+  // Stops part way: never fitted, copied or called fine.
+  if (cutOff(file)) {
+    throw Object.assign(new Error(say().t('{name} is not a video, picture or sound file that Just Fits can read.', { name: path.basename(file) })), { code: 'cut-off' });
   }
   // Stream groups (how a phone's HEIC says its tiles make one picture) came in
   // ffprobe 7.0, and an older one refuses the option outright. The command line
@@ -165,6 +216,8 @@ async function probe(ffprobe, file) {
     const bitRate = Number(audio.bit_rate) || Number(info.format && info.format.bit_rate) || 0;
     return {
       kind: 'audio',
+      // A cover picture, which the .m4a leaves out.
+      cover: streams.some((s) => s.disposition && s.disposition.attached_pic),
       durationSec,
       hasAudio: true,
       channels: Number(audio.channels) || 2,
@@ -189,27 +242,8 @@ async function probe(ffprobe, file) {
   // A still is a video stream with no duration and a single frame.
   const still = !durationSec || video.nb_frames === '1' || imageFormat;
 
-  // Phones store portrait video landscape with a rotation flag, and ffmpeg
-  // rotates before the scale filter runs, so plan in the shape that is shown
-  // or a portrait clip gets squashed into a landscape frame.
-  // A phone's HEIC is a grid of 512 pixel tiles, and its first stream is only
-  // the first tile. The picture's real size is the grid's, and ffmpeg puts the
-  // tiles together itself, so the scale has to follow that join (see fitImage).
-  const grid = (info.stream_groups || []).find((g) => g.type === 'Tile Grid');
-  const gridSize = grid && grid.components && grid.components[0];
-  const shape = gridSize || video;
-
-  // A portrait photo from a phone is a landscape grid with its rotation on the
-  // grid, not on the tile, so the rotation is read from whichever gives the size.
-  // ffprobe builds differ on where a grid's turn goes: on its component, or
-  // (newer builds) on the group itself, so both are read.
-  const sides = [...(shape.side_data_list || []), ...((grid && grid.side_data_list) || [])];
-  const sideRotation = sides.find((d) => d.rotation !== undefined);
-  const rotation = Number(sideRotation ? sideRotation.rotation : (video.tags && video.tags.rotate)) || 0;
-  // A turn that is only in the EXIF (some phones write no rotation box) is not
-  // applied by ffmpeg for HEIC, so it is read here and applied in fitImage.
-  const orientation = still && !rotation ? heifOrientation(file) : 1;
-  const sideways = Math.abs(Math.round(rotation)) % 180 === 90 || orientation >= 5;
+  // The size as it is shown: a phone's tiles joined, and turned the way its tags say.
+  const shown = picture(file, info);
 
   const [num, den] = String(video.r_frame_rate || '30/1').split('/').map(Number);
   const fps = den ? num / den : 30;
@@ -217,15 +251,14 @@ async function probe(ffprobe, file) {
   return {
     kind: still ? 'image' : 'video',
     durationSec,
-    width: Number(sideways ? shape.height : shape.width) || 0,
-    height: Number(sideways ? shape.width : shape.height) || 0,
+    width: shown.width,
+    height: shown.height,
     fps: Number.isFinite(fps) && fps > 0 ? fps : 30,
     hasAudio: Boolean(audio),
     // The most channels any track has, the one ffmpeg picks for the output.
     ...(audio ? { channels: Math.max(...streams.filter((s) => s.codec_type === 'audio').map((s) => Number(s.channels) || 2)) } : {}),
     bytes: fs.statSync(file).size,
-    ...(gridSize ? { grid: true } : {}),
-    ...(orientation > 1 ? { orientation } : {}),
+    ...(still ? { shown } : {}),
   };
 }
 
@@ -269,6 +302,8 @@ async function monoSound({ ffmpeg, file, map, kbps, original, ctl }) {
   let gain = 0;
   let best = null;
   let last = null;
+  const removeTrial = () => { try { fs.unlinkSync(trial); } catch (err) { return isGone(err); } return true; };
+  unfinished.add(removeTrial);
   try {
     for (let i = 0; i < GAIN_TRIES || (!best && i < GAIN_TRIES_UNSAFE); i++) {
       await run(ffmpeg, ['-hide_banner', '-nostats', '-y', '-i', file, ...map, '-vn', '-sn', '-dn',
@@ -283,7 +318,8 @@ async function monoSound({ ffmpeg, file, map, kbps, original, ctl }) {
       gain = next;
     }
   } finally {
-    try { fs.unlinkSync(trial); } catch {}
+    removeTrial();
+    unfinished.delete(removeTrial);
   }
   // If no try stayed under the ceiling, the last and lowest one.
   const chosen = best || last;
@@ -300,6 +336,67 @@ function downmixer({ ffmpeg, file, map = [], ctl }) {
     if (!done.has(kbps)) done.set(kbps, await monoSound({ ffmpeg, file, map, kbps, original, ctl }));
     return done.get(kbps);
   };
+}
+
+/*
+ * AAC cuts the treble at low bitrates. Measured above 7kHz, so it is only said
+ * of a sound that had something up there and lost most of it.
+ */
+const TREBLE_SAFE_KBPS = 32;   // for each channel
+async function treble(ffmpeg, file, map, ctl) {
+  const said = await run(ffmpeg, ['-hide_banner', '-nostats', '-i', file, ...map, '-vn', '-sn', '-dn',
+    '-af', 'highpass=f=7000,highpass=f=7000,volumedetect', '-f', 'null', '-'], { ctl });
+  const found = /mean_volume: (-?[\d.]+) dB/.exec(said);
+  return found ? Number(found[1]) : -Infinity;
+}
+
+// What the sound lost besides loudness: its cover, channels, treble.
+async function lostSound({ ffmpeg, file, info, out, map = [], kbps, channels, ctl }) {
+  let muffled = false;
+  if (kbps && kbps / channels <= TREBLE_SAFE_KBPS) {
+    try {
+      const had = await treble(ffmpeg, file, map, ctl);
+      muffled = had > -50 && await treble(ffmpeg, out, [], ctl) < had - 6;
+    } catch (err) {
+      if (err.cancelled) throw err;   // else the result stands, unmeasured
+    }
+  }
+  return { cover: Boolean(info.cover), from: kbps ? info.channels : 0, to: channels, muffled };
+}
+
+// The private details a result still carries. When they cannot be read the
+// result still stands, so the note is left out and nothing stops.
+async function keptDetails(ffprobe, file) {
+  let tags;
+  try {
+    const json = await ffprobeOut(ffprobe, ['-v', 'error', '-print_format', 'json', '-show_entries', 'format_tags', file]);
+    tags = Object.keys((JSON.parse(json).format || {}).tags || {}).map((k) => k.toLowerCase());
+  } catch (err) {
+    if (err.cancelled) throw err;
+    return [];
+  }
+  return ['location', 'title', 'comment'].filter((n) => tags.some((k) => k === n || k.startsWith(`${n}-`)));
+}
+
+// What a finished video or sound file lost, and what it still says about where
+// and what it was, as sentences: the same for the command line and the window.
+async function resultNotes(ffprobe, info, result) {
+  if (info.kind === 'image') return [];
+  const kept = await keptDetails(ffprobe, result.path);
+  return [plan.soundNote(result.quieterDb), ...plan.lossNotes(result), plan.keptNote(kept)].filter(Boolean);
+}
+
+/*
+ * A result, or a copy, takes its source's dates. Set to the created date first
+ * and then to the modified one: on a Mac that moves the created date back too.
+ * A disk that will not take them leaves the result as it is.
+ */
+function keepDates(source, out) {
+  try {
+    const st = fs.statSync(source);
+    if (st.birthtimeMs > 0) fs.utimesSync(out, st.atime, st.birthtime);
+    fs.utimesSync(out, st.atime, st.mtime);
+  } catch {}
 }
 
 /*
@@ -344,6 +441,13 @@ async function fitVideo({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
   let result = null;
   let lastPlan = null;
   const downmix = downmixer({ ffmpeg, file, ctl });
+  // x264 writes each pass log as .temp and renames it when the pass ends, so
+  // an encode stopped mid-pass (Cancel, which on Windows ends ffmpeg outright)
+  // leaves the .temp forms.
+  const removeLogs = () => ['-0.log', '-0.log.mbtree', '.log', '.log.mbtree', '-0.log.temp', '-0.log.mbtree.temp', '.log.temp', '.log.mbtree.temp']
+    .filter((suffix) => { try { fs.unlinkSync(logFile + suffix); } catch (err) { return !isGone(err); } return false; }).length === 0;
+  const removeOut = () => { try { fs.unlinkSync(out); } catch (err) { return isGone(err); } return true; };
+  unfinished.add(removeLogs);
 
   try {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
@@ -385,6 +489,7 @@ async function fitVideo({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
         ? [...(mono ? ['-af', mono.filter] : []), '-c:a', 'aac', '-b:a', `${p.audioKbps}k`, '-ac', String(p.audioChannels)]
         : ['-an'];
 
+      unfinished.add(removeOut);
       await run(ffmpeg, [...common, '-pass:v', '2', ...audioArgs, '-movflags', '+faststart', out], {
         durationSec: info.durationSec, ctl,
         onProgress: (v) => onProgress({ stage: say().t('Compressing'), progress: 0.35 + v * 0.65, attempt }),
@@ -392,11 +497,12 @@ async function fitVideo({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
 
       const bytes = fs.statSync(out).size;
       result = { path: out, bytes, plan: p, attempts: attempt + 1, ...(mono && mono.quieterDb ? { quieterDb: mono.quieterDb } : {}) };
-      if (bytes <= targetBytes) return result;
+      if (bytes <= targetBytes) break;
 
       // Overshot. Measure by how much and aim lower rather than guess again.
       correction = plan.correctionFor(bytes, targetBytes, correction);
     }
+    result.lost = await lostSound({ ffmpeg, file, info, out, kbps: result.plan.audioKbps, channels: result.plan.audioChannels, ctl });
   } catch (err) {
     // A cancelled or failed encode leaves a half-written file under a name
     // that says it fits. Nothing should be left that looks sendable.
@@ -409,15 +515,13 @@ async function fitVideo({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
     }
     throw err;
   } finally {
-    // x264 writes each pass log as .temp and renames it when the pass ends, so
-    // an encode stopped mid-pass (Cancel, which on Windows ends ffmpeg outright)
-    // leaves the .temp forms.
-    for (const suffix of ['-0.log', '-0.log.mbtree', '.log', '.log.mbtree', '-0.log.temp', '-0.log.mbtree.temp', '.log.temp', '.log.mbtree.temp']) {
-      try { fs.unlinkSync(logFile + suffix); } catch {}
-    }
+    removeLogs();
+    unfinished.delete(removeLogs);
+    unfinished.delete(removeOut);
   }
 
-  return { ...result, over: true };
+  keepDates(file, result.path);
+  return result.bytes <= targetBytes ? result : { ...result, over: true };
 }
 
 /*
@@ -434,6 +538,7 @@ async function fitAudio({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
   let result = null;
   let lastPlan = null;
   const downmix = downmixer({ ffmpeg, file, map: ['-map', '0:a:0'], ctl });
+  const removeOut = () => { try { fs.unlinkSync(out); } catch (err) { return isGone(err); } return true; };
 
   try {
     for (let attempt = 0; attempt < AUDIO_ATTEMPTS; attempt++) {
@@ -444,6 +549,7 @@ async function fitAudio({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
 
       const mono = p.channels === 1 && info.channels > 1 ? await downmix(p.kbps) : null;
 
+      unfinished.add(removeOut);
       await run(ffmpeg, [
         '-hide_banner', '-nostats', '-progress', 'pipe:1', '-y',
         '-i', file,
@@ -458,49 +564,77 @@ async function fitAudio({ ffmpeg, file, info, targetBytes, outDir, suffix, calle
 
       const bytes = fs.statSync(out).size;
       result = { path: out, bytes, plan: { ...p, audioKbps: p.kbps, audioChannels: p.channels }, attempts: attempt + 1, durationSec: info.durationSec, ...(mono && mono.quieterDb ? { quieterDb: mono.quieterDb } : {}) };
-      if (bytes <= targetBytes) return result;
+      if (bytes <= targetBytes) break;
       correction = plan.correctionFor(bytes, targetBytes, correction);
     }
+    result.lost = await lostSound({ ffmpeg, file, info, out, map: ['-map', '0:a:0'], kbps: result.plan.audioKbps, channels: result.plan.audioChannels, ctl });
   } catch (err) {
     try { fs.unlinkSync(out); } catch {}
     throw plainError(err, [[file, called || path.basename(file)]]);
+  } finally {
+    unfinished.delete(removeOut);
   }
 
-  return { ...result, over: true };
+  keepDates(file, result.path);
+  return result.bytes <= targetBytes ? result : { ...result, over: true };
 }
 
 async function fitImage({ ffmpeg, file, info, targetBytes, outDir, suffix, called, onProgress = () => {}, ctl = control() }) {
   const out = outputPath(outDir ? path.join(outDir, path.basename(file)) : file, '.jpg', fs.existsSync, suffix);
+  const trial = path.join(os.tmpdir(), `justfits-picture-${process.pid}-${Date.now()}.jpg`);
+  const removeOut = () => { try { fs.unlinkSync(out); } catch (err) { return isGone(err); } return true; };
+  const removeTrial = () => { try { fs.unlinkSync(trial); } catch (err) { return isGone(err); } return true; };
+  const encode = async (p, to) => {
+    await run(ffmpeg, [
+      '-hide_banner', '-nostats', '-y', ...info.shown.input,
+      '-filter_complex', graph(info.shown, 0, `scale=${p.width}:${p.height}:flags=lanczos`, ...(info.shown.filters.length ? ['format=yuvj420p'] : [])),
+      // One frame: a still GIF lasts long enough to be read as several.
+      '-frames:v', '1', '-q:v', String(p.quality), to,
+    ], { ctl });
+    return fs.statSync(to).size;
+  };
   let result = null;
-  // The turn a HEIC keeps only in its EXIF (see probe), before the scale.
-  const turn = orientationFilters(info.orientation).map((f) => `${f},`).join('');
+  unfinished.add(removeOut);
+  unfinished.add(removeTrial);
 
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const p = plan.planImage({ targetBytes, width: info.width, height: info.height, attempt });
-    onProgress({ stage: attempt ? say().t('Trying harder') : say().t('Compressing'), progress: attempt / 5, attempt });
+  try {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const p = plan.planImage({ targetBytes, width: info.width, height: info.height, attempt });
+      onProgress({ stage: attempt ? say().t('Trying harder') : say().t('Compressing'), progress: attempt / 5, attempt });
 
-    try {
-      await run(ffmpeg, [
-        '-hide_banner', '-nostats', '-y', '-i', file,
-        // A tiled picture (HEIC) is joined by ffmpeg in a graph of its own, and
-        // a plain -vf on that stream is refused, so the scale joins that graph.
-        ...(info.grid
-          ? ['-filter_complex', `[0:g:0]${turn}scale=${p.width}:${p.height}:flags=lanczos`]
-          : ['-vf', `${turn}scale=${p.width}:${p.height}:flags=lanczos`]),
-        '-q:v', String(p.quality), out,
-      ], { ctl });
-    } catch (err) {
-      // Same as video: no half-written file left behind under a "fits" name.
-      try { fs.unlinkSync(out); } catch {}
-      throw plainError(err, [[file, called || path.basename(file)]]);
+      const bytes = await encode(p, out);
+      result = { path: out, bytes, plan: p, attempts: attempt + 1 };
+      if (bytes > targetBytes) continue;
+
+      // The size steps are coarse. Shrunk and well under: try a larger size
+      // at the same quality, and keep it only if it still fits.
+      let scale = p.width / info.width;
+      let over = 1;
+      for (let more = 0; more < 2 && p.width < info.width && result.bytes < targetBytes * 0.8; more++) {
+        const next = Math.min((scale + over) / 2, scale * Math.sqrt((targetBytes * 0.95) / result.bytes));
+        const bigger = { ...p, ...plan.scaleBy(info.width, info.height, next) };
+        const size = await encode(bigger, trial);
+        if (size > targetBytes) { over = next; continue; }
+        scale = next;
+        if (size <= result.bytes) break;
+        fs.copyFileSync(trial, out);
+        result = { path: out, bytes: size, plan: bigger, attempts: result.attempts };
+      }
+      keepDates(file, out);
+      return result;
     }
-
-    const bytes = fs.statSync(out).size;
-    result = { path: out, bytes, plan: p, attempts: attempt + 1 };
-    if (bytes <= targetBytes) return result;
+  } catch (err) {
+    // Same as video: no half-written file left behind under a "fits" name.
+    removeOut();
+    throw plainError(err, [[file, called || path.basename(file)]]);
+  } finally {
+    removeTrial();
+    unfinished.delete(removeOut);
+    unfinished.delete(removeTrial);
   }
 
+  keepDates(file, out);
   return { ...result, over: true };
 }
 
-module.exports = { run, plainError, control, probe, outputPath, fitVideo, fitAudio, fitImage, isAnimatedWebp, MAX_ATTEMPTS };
+module.exports = { run, stopAll, unread, keepDates, resultNotes, plainError, control, probe, outputPath, fitVideo, fitAudio, fitImage, isAnimatedWebp, MAX_ATTEMPTS };

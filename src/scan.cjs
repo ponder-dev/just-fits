@@ -15,7 +15,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const kit = require('./kit/scan.cjs');
 
-const EXTENSIONS = new Set(['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi', '.jpg', '.jpeg', '.png', '.heic', '.webp', '.gif',
+const EXTENSIONS = new Set([...kit.VIDEO, '.jpg', '.jpeg', '.png', '.heic', '.heif', '.hif', '.webp', '.gif',
   '.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg', '.opus', '.aif', '.aiff']);
 const OURS = /-fits( \d+)?$/i;
 

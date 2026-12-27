@@ -602,6 +602,14 @@ function rows() {
 function showQueue() {
   run.queue(rows());
   const box = el('run').querySelector('.k-run-queue');
+  // Each file's notes, on a line of their own under its row.
+  if (box) box.querySelectorAll('li').forEach((li, i) => {
+    if (!batch.items[i].more) return;
+    const line = document.createElement('span');
+    line.className = 'q-more';
+    line.textContent = batch.items[i].more;
+    li.append(line);
+  });
   const now = box && box.querySelector('li[data-q="working"]');
   if (now) box.scrollTop = Math.max(0, now.offsetTop - box.clientHeight / 2);
 }
@@ -637,13 +645,15 @@ function shortReason(message, code) {
   if (code === 'unreadable') return t('Not a video, picture or sound file Just Fits can read');
   if (code === 'animated-webp') return t('An animated WebP, which it cannot shrink');
   if (code === 'missing') return t('It was moved or deleted');
+  if (code === 'cut-off') return t('Damaged or incomplete');
+  if (code === 'empty') return t('Empty');
   return String(message || t('Failed')).split('\n')[0];
 }
 
 async function compressMany() {
   if (!batch || busy) return;
   const items = batch.items;
-  for (const it of items) { it.state = 'waiting'; it.mark = ''; it.out = null; it.folder = null; it.copied = false; it.result = null; }
+  for (const it of items) { it.state = 'waiting'; it.mark = ''; it.out = null; it.folder = null; it.copied = false; it.result = null; it.more = ''; }
   const run1 = ++runNo;
   const beside = settings.get('beside');
 
@@ -700,6 +710,7 @@ async function compressMany() {
         it.folder = r.folder || null;
         it.before = r.before;
         it.after = r.bytes;
+        it.more = r.note || '';
         if (!made) made = r.path;
         if (r.over) {
           it.result = 'over';
@@ -825,7 +836,7 @@ function keepForSwitch() {
           made,
           items: batch.items.map((it) => ({
             path: it.path, state: it.state, result: it.result, mark: it.mark, message: it.message, code: it.code, limit: it.limit,
-            before: it.before, after: it.after, out: it.out, folder: it.folder, copied: it.copied,
+            before: it.before, after: it.after, out: it.out, folder: it.folder, copied: it.copied, more: it.more,
           })),
         };
       }
@@ -895,7 +906,7 @@ async function restore() {
         const it = batch.items[i];
         it.state = text(x.state); it.result = PICK.includes(x.result) ? x.result : null; it.mark = text(x.mark);
         it.message = text(x.message); it.code = text(x.code); it.limit = num(x.limit);
-        it.before = num(x.before); it.after = num(x.after); it.out = text(x.out) || null; it.folder = text(x.folder) || null; it.copied = Boolean(x.copied);
+        it.before = num(x.before); it.after = num(x.after); it.out = text(x.out) || null; it.folder = text(x.folder) || null; it.copied = Boolean(x.copied); it.more = text(x.more);
       });
       made = text(m.made) || null;
       showMany({ seconds: num(m.seconds), stoppedAt: Number.isInteger(m.stoppedAt) ? m.stoppedAt : null, target: num(m.target) });

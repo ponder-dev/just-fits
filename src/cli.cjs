@@ -24,16 +24,17 @@ const { scan, places, EXTENSIONS } = require('./scan.cjs');
 // The command line may use the ffmpeg on the PATH: the npm install has none.
 const binary = (name) => binaries.binary(name, { root: path.join(__dirname, '..'), allowPath: true });
 const MB = 1000 * 1000;
-// Names a video must not be given with -o: it comes out as an MP4, so a .mov or
-// a .png would be a file named for what it is not.
+// The endings -o takes for what each kind comes out as. A video is written as an
+// MP4, so any other ending (.mov, .mpg, .wmv) would be a file named for what it
+// is not; a name with no ending says nothing wrong.
 const AUDIO_RIGHT = ['.m4a'];
-const VIDEO_WRONG = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mov', '.mkv', '.webm', '.avi', '.heic'];
+const VIDEO_RIGHT = ['.mp4', '.m4v', ''];
 
 // What each kind comes out as, and the engine call that makes it.
 // The kinds of file it takes, for --help.
 const KINDS = {
-  video: ['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi'],
-  picture: ['.jpg', '.jpeg', '.png', '.heic', '.webp', '.gif'],
+  video: require('./kit/scan.cjs').VIDEO,
+  picture: ['.jpg', '.jpeg', '.png', '.heic', '.heif', '.hif', '.webp', '.gif'],
   sound: ['.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg', '.opus', '.aif', '.aiff'],
 };
 const EXT_OF = { image: '.jpg', audio: '.m4a', video: '.mp4' };
@@ -263,11 +264,25 @@ const report = {
   on: false,
   counts: { results: 0, skipped: 0, failed: 0, over: 0 },
   line(obj) { if (this.on) this.stream.write(JSON.stringify(obj) + '\n'); },
-  result(obj) { this.counts.results++; if (obj.over) this.counts.over++; this.line({ type: 'result', ...obj }); },
-  skip(obj) { this.counts.skipped++; this.line({ type: 'skip', ...obj }); },
+  saved: [],   // the files this run has written
+  result(obj) { this.counts.results++; if (obj.over) this.counts.over++; if (!obj.dryRun && obj.output !== '-') this.saved.push(obj.output); this.line({ type: 'result', ...obj }); },
+  skip(obj) { this.counts.skipped++; if (obj.copied) this.saved.push(obj.output); this.line({ type: 'skip', ...obj }); },
   error(code, message, input) { this.counts.failed++; this.line({ type: 'error', ok: false, code, message, ...(input ? { input } : {}) }); },
   done(exit) { this.line({ type: 'done', ok: exit === 0, ...this.counts, exit }); },
 };
+
+// The results folders this run has written into.
+const folders = new Set();
+let quiet = false;
+let stopping = false;
+
+// "Stopped. 3 files were saved in X."
+function stoppedSentence() {
+  const n = report.saved.length;
+  if (!n) return 'Stopped. Nothing was written.';
+  const dirs = new Set(report.saved.map((file) => [...folders].find((f) => file.startsWith(f + path.sep)) || path.dirname(file)));
+  return `Stopped. ${n} ${n === 1 ? 'file was' : 'files were'} saved in ${[...dirs].join(', ')}.`;
+}
 
 // Files to remove if a signal stops the run before it finishes.
 const cleanup = new Set();
@@ -290,6 +305,7 @@ async function main(argv) {
 
   report.on = argv.includes('--json');
   const opts = parseArgs(argv);
+  quiet = opts.quiet;
 
   const target = parseTarget(opts.to);
 
@@ -339,7 +355,7 @@ async function main(argv) {
       if (err.code === 'animated-webp') throw err;
       // ffmpeg's own words ("Invalid data found when processing input") say
       // nothing to a person. The same sentence the window uses.
-      throw Object.assign(new Error(`${fromStdin ? 'What arrived on stdin' : path.basename(input)} is not a video, picture or sound file that Just Fits can read.`), { code: 'not-media' });
+      throw Object.assign(new Error(engine.unread(err, input, fromStdin ? 'What arrived on stdin' : path.basename(input)).message), { code: 'not-media' });
     }
     // A picture comes out as a JPEG and a video as an MP4. Asked for the other,
     // the encode would fail late or write a file named for what it is not. A
@@ -359,7 +375,7 @@ async function main(argv) {
       if (info.kind === 'image' && !['.jpg', '.jpeg'].includes(ext) && !(same && info.bytes <= target.bytes)) {
         throw new UsageError(`${called} is a picture, so it comes out as a JPEG. Give -o a name ending in .jpg.`);
       }
-      if (info.kind === 'video' && VIDEO_WRONG.includes(ext) && !(same && info.bytes <= target.bytes)) {
+      if (info.kind === 'video' && !VIDEO_RIGHT.includes(ext) && !(same && info.bytes <= target.bytes)) {
         throw new UsageError(`${called} is a video, so it comes out as an MP4. Give -o a name ending in .mp4.`);
       }
       // A sound file that already fits is copied as it is, so an .m4a name on a FLAC, Opus or WAV
@@ -388,6 +404,7 @@ async function main(argv) {
       let finalPath = path.resolve(input);
       if (outPath) {
         fs.copyFileSync(input, outPath, fs.constants.COPYFILE_EXCL);
+        engine.keepDates(input, outPath);
         finalPath = outPath;
       }
       const fields = {
@@ -405,13 +422,8 @@ async function main(argv) {
     // Too long for the target at any quality worth having: say so before
     // minutes of encoding, not after. It still tries, and exit 4 says if it
     // stayed over.
-    const notes = [];
-    if (info.kind === 'video' || info.kind === 'audio') {
-      const planned = info.kind === 'audio' ? plan.planAudio({ ...info, targetBytes: target.bytes }) : plan.planVideo({ ...info, targetBytes: target.bytes });
-      const note = plan.lengthNote(planned, human(target.bytes));
-      if (note) notes.push(note);
-      if (notes.length && !report.on && !opts.quiet) process.stderr.write(notes[0] + '\n');
-    }
+    const notes = [plan.noteBefore(info, target.bytes, human(target.bytes))].filter(Boolean);
+    if (notes.length && !report.on && !opts.quiet) process.stderr.write(notes[0] + '\n');
 
     let last = '';
     const onProgress = ({ stage, progress }) => {
@@ -432,10 +444,9 @@ async function main(argv) {
 
     const result = await fitterFor(info.kind)(args);
     if (!opts.quiet && !opts.json && process.stderr.isTTY) process.stderr.write('\r\x1b[K');
-    const quieter = plan.soundNote(result.quieterDb);
-    if (quieter) {
-      notes.push(quieter);
-      if (!report.on && !opts.quiet) process.stderr.write(quieter + '\n');
+    for (const note of await engine.resultNotes(ffprobe, info, result)) {
+      notes.push(note);
+      if (!report.on && !opts.quiet) process.stderr.write(note + '\n');
     }
 
     let finalPath = result.path;
@@ -500,7 +511,6 @@ async function fitMany(opts, target) {
   const total = found.files.length;
   const tally = { fitted: 0, over: 0, skipped: 0, failed: 0 };
   const place = places({ beside: opts.beside });
-  const folders = new Set();
 
   for (const [i, f] of found.files.entries()) {
     const tag = `[${i + 1}/${total}] ${f.name}`;
@@ -509,7 +519,7 @@ async function fitMany(opts, target) {
       info = await engine.probe(ffprobe, f.path);
     } catch (err) {
       const animated = err.code === 'animated-webp';
-      const message = animated ? err.message : `${f.name} is not a video, picture or sound file that Just Fits can read.`;
+      const message = animated ? err.message : engine.unread(err, f.path, f.name).message;
       report.error(animated ? 'animated-webp' : 'not-media', message, f.path);
       tally.failed++;
       say(`${tag}: ${message}`);
@@ -535,6 +545,7 @@ async function fitMany(opts, target) {
           fs.mkdirSync(where.outDir, { recursive: true });
           output = engine.outputPath(path.join(where.outDir, f.name), ext, fs.existsSync, where.suffix);
           fs.copyFileSync(f.path, output, fs.constants.COPYFILE_EXCL);
+          engine.keepDates(f.path, output);
           folders.add(where.folder);
         } catch (err) {
           report.error('failed', String(err.message || err), f.path);
@@ -554,12 +565,7 @@ async function fitMany(opts, target) {
       continue;
     }
 
-    const notes = [];
-    if (info.kind === 'video' || info.kind === 'audio') {
-      const planned = info.kind === 'audio' ? plan.planAudio({ ...info, targetBytes: target.bytes }) : plan.planVideo({ ...info, targetBytes: target.bytes });
-      const note = plan.lengthNote(planned, human(target.bytes));
-      if (note) notes.push(note);
-    }
+    const notes = [plan.noteBefore(info, target.bytes, human(target.bytes))].filter(Boolean);
 
     let last = '';
     const onProgress = ({ stage, progress }) => {
@@ -592,8 +598,7 @@ async function fitMany(opts, target) {
     }
     if (!opts.quiet && !opts.json && process.stderr.isTTY) process.stderr.write('\r\x1b[K');
 
-    const quieter = plan.soundNote(result.quieterDb);
-    if (quieter) { notes.push(quieter); say(`${tag}: ${quieter}`); }
+    for (const note of await engine.resultNotes(ffprobe, info, result)) { notes.push(note); say(`${tag}: ${note}`); }
 
     report.result({
       ok: !result.over, path: result.path, input: f.path, output: result.path,
@@ -628,13 +633,21 @@ process.stdout.on('error', (err) => {
   process.exit(1);
 });
 
-// Stopped by a signal: remove what this run made, and say so with the code
-// the contract gives each signal.
+// Stopped by a signal: end ffmpeg, remove what this run had not finished, say
+// what was saved, and exit with the code the contract gives each signal.
 for (const [sig, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]]) {
   process.on(sig, () => {
+    if (stopping) return;
+    stopping = true;
+    engine.stopAll();
     for (const p of cleanup) { try { fs.rmSync(p, { recursive: true, force: true }); } catch (e) { /* gone already */ } }
     if (emptyIfStopped) removeIfEmpty(emptyIfStopped);
-    process.exit(code);
+    // A terminal that has hung up takes no more words.
+    process.stderr.on('error', () => process.exit(code));
+    if (!report.on && !quiet) process.stderr.write(stoppedSentence() + '\n');
+    report.done(code);
+    report.stream.write('', () => process.exit(code));
+    setTimeout(() => process.exit(code), 1000);   // a reader that has stopped reading
   });
 }
 
@@ -642,8 +655,9 @@ module.exports = { describe, usage, OPTIONS, EXIT, KINDS };
 
 if (require.main === module) {
   main(process.argv.slice(2))
-    .then(async (code) => { report.done(code); await drainStdout(); process.exit(code); })
+    .then(async (code) => { if (stopping) return; report.done(code); await drainStdout(); process.exit(code); })
     .catch(async (err) => {
+      if (stopping) return;
       const usageError = err instanceof UsageError;
       const code = usageError ? 2 : 1;
       report.error(usageError ? 'usage' : (err.code || 'failed'), String(err.message || err));

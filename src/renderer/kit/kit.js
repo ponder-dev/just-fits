@@ -1,4 +1,4 @@
-/* PonderDev kit 1.5.1, built from kit/src. Do not edit: run bin/kit-sync. */
+/* PonderDev kit 1.9.0, built from kit/src. Do not edit: run bin/kit-sync. */
 'use strict';
 /* --- icons.js --- */
 /* kit icons: one set, drawn once, used by name in every Just tool (decided
@@ -480,282 +480,11 @@
   };
 })(window.Kit = window.Kit || {});
 
-/* --- parts/settings.js --- */
-/* kit part: the fields that need behaviour. A swatch's colour is set through
- * the style object (--swatch), never a style attribute, which the policy blocks.
- *
- *   Kit.segmented(el, ['JPEG', 'PNG'], { value: 'JPEG', onChange })
- *   Kit.range2(el, { min: 0, max: 100, from: 20, to: 80, step: 1, onChange([from, to]) })
- *   Kit.swatches(el, ['#ffffff', '#000000', '#ffd400'], { value, custom: true, onChange })
- */
-(function (Kit) {
-  // Kit.t (parts/lang.js) when it is loaded; the English, with its {slots} filled, when not
-  const t = (s, v) => (Kit.t ? Kit.t(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
-  Kit.segmented = function segmented(root, choices, { value, onChange } = {}) {
-    root.classList.add('k-seg');
-    root.setAttribute('role', 'group');
-    root.replaceChildren();
-    const set = (v) => { for (const b of root.children) b.setAttribute('aria-pressed', String(b.dataset.value === v)); };
-    for (const c of choices) {
-      const [v, label] = Array.isArray(c) ? c : [c, c];
-      const b = document.createElement('button');
-      b.type = 'button'; b.dataset.value = v; b.textContent = label;
-      b.addEventListener('click', () => { set(v); if (onChange) onChange(v); });
-      root.append(b);
-    }
-    set(value === undefined ? (Array.isArray(choices[0]) ? choices[0][0] : choices[0]) : value);
-    return { set, get: () => [...root.children].find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset.value };
-  };
-
-  Kit.range2 = function range2(root, { min = 0, max = 100, step = 1, from = min, to = max, onChange } = {}) {
-    root.classList.add('k-range2');
-    root.replaceChildren();
-    const track = document.createElement('div'); track.className = 'k-range2-track';
-    const fill = document.createElement('div'); fill.className = 'k-range2-fill';
-    track.append(fill);
-    const mk = (v) => { const i = document.createElement('input'); i.type = 'range'; i.min = min; i.max = max; i.step = step; i.value = v; return i; };
-    const a = mk(from), b = mk(to);
-    const paint = () => {
-      let x = Number(a.value), y = Number(b.value);
-      if (x > y) [x, y] = [y, x];
-      fill.style.setProperty('--from', ((x - min) / (max - min) * 100) + '%');
-      fill.style.setProperty('--to', ((y - min) / (max - min) * 100) + '%');
-      return [x, y];
-    };
-    for (const i of [a, b]) i.addEventListener('input', () => { const v = paint(); if (onChange) onChange(v); });
-    root.append(track, a, b);
-    paint();
-    return { get: paint };
-  };
-
-  Kit.swatches = function swatches(root, colours, { value, custom = false, onChange } = {}) {
-    root.classList.add('k-swatches');
-    root.replaceChildren();
-    const set = (v) => { for (const s of root.children) s.setAttribute('aria-pressed', String(s.dataset.value === v)); };
-    const add = (c, isCustom) => {
-      const s = document.createElement('button');
-      s.type = 'button'; s.className = 'k-swatch' + (isCustom ? ' k-swatch-custom' : '');
-      s.dataset.value = c; s.style.setProperty('--swatch', c); s.setAttribute('aria-label', isCustom ? t('Another colour') : c);
-      if (isCustom) {
-        const i = document.createElement('input'); i.type = 'color'; i.value = c;
-        i.addEventListener('input', () => { s.dataset.value = i.value; s.style.setProperty('--swatch', i.value); set(i.value); if (onChange) onChange(i.value); });
-        s.append(i);
-      } else {
-        s.addEventListener('click', () => { set(c); if (onChange) onChange(c); });
-      }
-      root.append(s);
-    };
-    for (const c of colours) add(c, false);
-    if (custom) add(value && !colours.includes(value) ? value : '#888888', true);
-    set(value === undefined ? colours[0] : value);
-    return { set };
-  };
-})(window.Kit = window.Kit || {});
-
-/* --- parts/controls.js --- */
-/* kit part: behaviour for chips, the bipolar slider, the reveal group and the
- * 3x3 grid.
- *
- *   Kit.chips(el, [['soft', 'Soft'], ['bold', 'Bold']], { value, onChange })
- *   Kit.bipolar(el, { min: -100, max: 100, value: 0, onChange })
- *   Kit.reveal(checkboxEl, groupEl)           shows the group while it's ticked
- *   Kit.grid9(el, { value: 8, onChange })      1..9 in numpad order, 8 = bottom middle
- */
-(function (Kit) {
-  // Kit.t (parts/lang.js) when it is loaded; the English, with its {slots} filled, when not
-  const t = (s, v) => (Kit.t ? Kit.t(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
-  Kit.chips = function chips(root, choices, { value, onChange } = {}) {
-    root.classList.add('k-chips');
-    root.replaceChildren();
-    const set = (v) => { for (const b of root.children) b.setAttribute('aria-pressed', String(b.dataset.value === v)); };
-    for (const c of choices) {
-      const [v, label] = Array.isArray(c) ? c : [c, c];
-      const b = document.createElement('button');
-      b.type = 'button'; b.dataset.value = v; b.textContent = label;
-      b.addEventListener('click', () => { set(v); if (onChange) onChange(v); });
-      root.append(b);
-    }
-    if (value !== undefined) set(value);
-    return { set };
-  };
-
-  Kit.bipolar = function bipolar(root, { min = -100, max = 100, step = 1, value = 0, title, onChange } = {}) {
-    root.classList.add('k-bipolar');
-    root.replaceChildren();
-    const r = document.createElement('input');
-    r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = value;
-    r.title = title || t('Double-click to put it back to 0');
-    const pill = document.createElement('span'); pill.className = 'pill';
-    const show = () => { const v = Number(r.value); pill.textContent = v > 0 ? `+${v}` : String(v); };
-    r.addEventListener('input', () => { show(); if (onChange) onChange(Number(r.value)); });
-    r.addEventListener('dblclick', () => { r.value = 0; show(); if (onChange) onChange(0); });
-    root.append(r, pill);
-    show();
-    return { get: () => Number(r.value), set: (v) => { r.value = v; show(); } };
-  };
-
-  Kit.reveal = function reveal(box, group) {
-    const host = group.closest('.k-reveal') || group.parentElement;
-    host.classList.add('k-reveal');
-    group.classList.add('k-reveal-body');
-    const sync = () => host.classList.toggle('open', box.checked);
-    box.addEventListener('change', sync);
-    sync();
-    return { sync };
-  };
-
-  const NAMES = () => ['', t('Bottom left'), t('Bottom middle'), t('Bottom right'), t('Middle left'), t('Centre'), t('Middle right'), t('Top left'), t('Top middle'), t('Top right')];
-  Kit.grid9 = function grid9(root, { value = 2, onChange } = {}) {
-    root.classList.add('k-grid9');
-    root.replaceChildren();
-    const set = (v) => { for (const b of root.children) b.setAttribute('aria-pressed', String(Number(b.dataset.value) === v)); };
-    for (const v of [7, 8, 9, 4, 5, 6, 1, 2, 3]) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.dataset.value = v; const said = NAMES()[v]; b.title = said; b.setAttribute('aria-label', said);
-      b.addEventListener('click', () => { set(v); if (onChange) onChange(v); });
-      root.append(b);
-    }
-    set(value);
-    return { set };
-  };
-})(window.Kit = window.Kit || {});
-
-/* --- parts/tiles.js --- */
-/* kit part: picture tiles, the tray or list of items in a studio tool.
- *
- *   const tiles = Kit.tiles.render(listEl, items, { onSelect, picture, selected, onOpen, decorate });
- *
- * items: [{ id, caption, badge, src, icon, note, title, pending, lifted }]
- *   id       a string, what onSelect is told
- *   caption  one line under the picture (ellipsizes; two lines in a long language)
- *   badge    small text over the picture's corner, such as a duration
- *   src      a picture's url (an img); or leave it out and draw it with
- *   picture  (box, item) => void, called with the picture box to draw into: a
- *            canvas, an svg (give it class k-tile-art), an audio waveform. It
- *            may return a node to put there. With neither, item.icon names a
- *            kit icon as the stand-in (default 'photo').
- * options: onSelect(id, item), onOpen(id, item) on double-click or Enter on the
- *   selected tile, selected (an id), decorate(li, item) to add a tool's own
- *   buttons (inside a .k-tile-actions) or drag handling.
- * Returns { select(id), selected(), items(), el }. Calling render again on the
- * same list redraws it and keeps the selection. An empty list hides itself
- * (:empty). Arrow keys move the selection, Home and End go to the ends,
- * Enter and Space select (Enter on a selected tile opens it).
- */
-(function (Kit) {
-  Kit.tiles = {
-    render(list, items, opts = {}) {
-      const { onSelect, onOpen, picture, decorate } = opts;
-      const state = list.__kTiles || (list.__kTiles = { selected: null, opts: {}, items: [] });
-      state.opts = opts; state.items = items;
-      if (opts.selected !== undefined) state.selected = opts.selected;
-      list.classList.add('k-tiles');
-      list.setAttribute('role', 'listbox');
-      list.replaceChildren();
-      const lis = [];
-      for (const item of items) {
-        const li = document.createElement('li');
-        li.className = 'k-tile' + (item.pending ? ' k-pending' : '') + (item.lifted ? ' k-lifted' : '');
-        li.setAttribute('role', 'option');
-        li.dataset.id = String(item.id);
-        if (item.title || item.caption) li.title = item.title || item.caption;
-        const pic = document.createElement('div');
-        pic.className = 'k-tile-pic';
-        const draw = item.picture || picture;
-        if (item.src) {
-          const img = document.createElement('img');
-          img.alt = ''; img.src = item.src; img.draggable = false;
-          pic.append(img);
-        } else if (draw) {
-          const made = draw(pic, item);
-          if (made && made.nodeType) pic.append(made);
-        } else if (Kit.icon) {
-          pic.append(Kit.icon(item.icon || 'photo'));
-        }
-        if (item.badge) {
-          const b = document.createElement('span');
-          b.className = 'k-tile-badge'; b.textContent = item.badge;
-          pic.append(b);
-        }
-        const cap = document.createElement('p');
-        cap.className = 'k-tile-caption'; cap.textContent = item.caption == null ? '' : item.caption;
-        li.append(pic, cap);
-        if (item.note) {
-          const n = document.createElement('p');
-          n.className = 'k-tile-note'; n.textContent = item.note;
-          li.append(n);
-        }
-        if (decorate) decorate(li, item);
-        list.append(li);
-        lis.push(li);
-      }
-      const mark = () => {
-        let any = null;
-        for (const li of lis) {
-          const on = li.dataset.id === String(state.selected) && !li.classList.contains('k-pending');
-          li.setAttribute('aria-selected', String(on));
-          if (on) any = li;
-        }
-        // one tab stop: the selected tile, else the first
-        const stop = any || lis.find((l) => !l.classList.contains('k-pending')) || null;
-        for (const li of lis) li.tabIndex = li === stop ? 0 : -1;
-      };
-      const select = (id, { focus = false, silent = false } = {}) => {
-        const li = lis.find((l) => l.dataset.id === String(id));
-        if (!li || li.classList.contains('k-pending')) return;
-        state.selected = li.dataset.id;
-        mark();
-        if (focus) li.focus();
-        if (!silent && state.opts.onSelect) state.opts.onSelect(li.dataset.id, items.find((i) => String(i.id) === li.dataset.id));
-      };
-      mark();
-      if (!list.__kTilesWired) {
-        list.__kTilesWired = true;
-        const live = () => [...list.children].filter((l) => !l.classList.contains('k-pending'));
-        const itemOf = (li) => (list.__kTiles.items || []).find((i) => String(i.id) === li.dataset.id);
-        list.addEventListener('click', (e) => {
-          const li = e.target.closest('.k-tile');
-          if (li && list.contains(li) && !e.target.closest('.k-tile-actions')) list.__kTilesSelect(li.dataset.id);
-        });
-        list.addEventListener('dblclick', (e) => {
-          const li = e.target.closest('.k-tile');
-          const o = list.__kTiles.opts;
-          if (li && o.onOpen && !li.classList.contains('k-pending') && !e.target.closest('.k-tile-actions')) o.onOpen(li.dataset.id, itemOf(li));
-        });
-        list.addEventListener('keydown', (e) => {
-          const li = e.target.closest('.k-tile');
-          if (!li || e.target !== li) return;
-          const all = live(), at = all.indexOf(li);
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            const o = list.__kTiles.opts;
-            if (e.key === 'Enter' && li.getAttribute('aria-selected') === 'true' && o.onOpen) o.onOpen(li.dataset.id, itemOf(li));
-            else list.__kTilesSelect(li.dataset.id);
-            return;
-          }
-          const cols = Math.max(1, getComputedStyle(list).gridTemplateColumns.split(' ').filter(Boolean).length);
-          const to = { ArrowRight: at + 1, ArrowLeft: at - 1, ArrowDown: at + cols, ArrowUp: at - cols, Home: 0, End: all.length - 1 }[e.key];
-          if (to === undefined) return;
-          e.preventDefault();
-          const next = all[Math.min(all.length - 1, Math.max(0, to))];
-          if (next) list.__kTilesSelect(next.dataset.id, { focus: true });
-        });
-      }
-      list.__kTilesSelect = select;
-      return { select, selected: () => state.selected, items: () => state.items, el: list };
-    },
-  };
-})(window.Kit);
-
-/* --- parts/overlays.js --- */
-/* kit part: tabs and the popup menu. Dialogs need no script: a <dialog
- * class="k-dialog"> with showModal() and close().
+/* --- parts/tabs.js --- */
+/* kit part: tabs.
  *
  *   const tabs = Kit.tabs(el, [['tools', 'Tools'], ['flows', 'Workflows']], { value, onChange, panels: { tools: elA, flows: elB } })
  *   tabs.set('flows'); tabs.value(); tabs.reveal(someErrorEl)
- *   const m = Kit.menu([{ value: 'fade', label: 'Fade', icon: 'layers' }], { value, onPick })
- *   m.openAt(anchorEl)                      // { above: true } opens upwards
- *   items may end with { label, onClick } actions (under a line, not choices)
  */
 (function (Kit) {
   /*
@@ -901,7 +630,17 @@
   }
 
   Kit.fitsInWindow = fitsInWindow;
+})(window.Kit = window.Kit || {});
 
+/* --- parts/menu.js --- */
+/* kit part: the popup menu. Dialogs need no script: a <dialog
+ * class="k-dialog"> with showModal() and close().
+ *
+ *   const m = Kit.menu([{ value: 'fade', label: 'Fade', icon: 'layers' }], { value, onPick })
+ *   m.openAt(anchorEl)                      // { above: true } opens upwards
+ *   items may end with { label, onClick } actions (under a line, not choices)
+ */
+(function (Kit) {
   Kit.menu = function menu(items, { value, onPick } = {}) {
     const root = document.createElement('div');
     root.className = 'k-menu'; root.setAttribute('role', 'menu'); root.hidden = true;
@@ -1515,4 +1254,4 @@
     };
   };
 })(window.Kit = window.Kit || {});
-window.Kit.VERSION = '1.5.1';
+window.Kit.VERSION = '1.9.0';

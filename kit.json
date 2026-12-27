@@ -1,0 +1,6 @@
+{
+  "main": ["family", "binaries", "options", "picture", "cut-off"],
+  "page": ["tabs", "family", "utility"],
+  "scripts": ["ensure-icon.cjs", "linux-after-pack.cjs", "fetch-ffmpeg.mjs"],
+  "ffmpeg": {"linux": "shared"}
+}

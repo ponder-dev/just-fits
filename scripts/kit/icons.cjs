@@ -1,5 +1,7 @@
+/* PonderDev kit 1.9.0, built from kit/src. Do not edit: run bin/kit-sync. */
 // Renders build/icon.svg to build/icon.png at 1024x1024, to the iconset
-// sizes macOS actually shows, and to build/icon.ico for Windows.
+// sizes macOS actually shows, and to build/icon.ico for a tool whose
+// electron-builder.yml packs one for Windows.
 //
 // Windows draws its icons edge to edge, where a Mac icon sits inset in its
 // canvas (824 of 1024). Packed as it is, ours looked small and soft in the
@@ -14,15 +16,25 @@
 // small entries are where the icon lives or dies: 16 and 32 get a shape drawn
 // at that size with the hinting Chromium gives it, not a blur of the big one.
 //
-//   electron scripts/icons.cjs
+//   node scripts/kit/electron.cjs scripts/kit/icons.cjs
 
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const MAIN = 1024;
-const root = path.join(__dirname, '..');
-const svg = fs.readFileSync(path.join(root, 'build/icon.svg'), 'utf8');
+const root = path.join(__dirname, '..', '..');
+// Before anything that can throw: a throw here would leave Electron showing an
+// error box that nobody on a build machine can close.
+process.on('uncaughtException', (err) => { console.error(`icons: ${err.message}`); process.exit(1); });
+let svg;
+try { svg = fs.readFileSync(path.join(root, 'build/icon.svg'), 'utf8'); } catch { console.error('icons: build/icon.svg is missing; run npm run icon:svg first'); process.exit(1); }
+const packsIco = /^\s*icon:\s*build\/icon\.ico\s*$/m.test(fs.readFileSync(path.join(root, 'electron-builder.yml'), 'utf8'));
+// Never hang a build: an error ends it with a message, and so does a run that
+// takes far longer than drawing twenty pictures ever should.
+const fail = (err) => { console.error(`icons: ${err && err.message ? err.message : err}`); app.exit(1); };
+process.on('unhandledRejection', fail);
+setTimeout(() => fail('gave up after 2 minutes'), 120000).unref();
 
 // name:pixels. macOS wants both the 1x and 2x of each logical size, and the
 // same pixel size is asked for twice under two names on purpose.
@@ -86,8 +98,17 @@ async function render(win, size, view) {
   await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(page(size, view)));
   // Give the renderer a frame to paint the gradients before we grab it.
   await new Promise((r) => setTimeout(r, 250));
-  const image = await win.webContents.capturePage({ x: 0, y: 0, width: size, height: size });
-  return image.toPNG();
+  // A capture can fail now and then on a Windows machine reached over SSH
+  // (UnknownVizError), so it is tried again before giving up.
+  for (let tries = 1; ; tries++) {
+    try {
+      const image = await win.webContents.capturePage({ x: 0, y: 0, width: size, height: size });
+      return image.toPNG();
+    } catch (err) {
+      if (tries >= 3) throw err;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
 }
 
 app.whenReady().then(async () => {
@@ -119,10 +140,12 @@ app.whenReady().then(async () => {
   }
   console.log(`build/icon.iconset written, ${ICONSET.length} entries`);
 
-  const windows = [];
-  for (const size of WINDOWS) windows.push([size, await render(win, size, WINDOWS_VIEW)]);
-  fs.writeFileSync(path.join(root, 'build/icon.ico'), ico(windows));
-  console.log(`build/icon.ico written, ${WINDOWS.join(', ')} px, the art filling the square`);
+  if (packsIco) {
+    const windows = [];
+    for (const size of WINDOWS) windows.push([size, await render(win, size, WINDOWS_VIEW)]);
+    fs.writeFileSync(path.join(root, 'build/icon.ico'), ico(windows));
+    console.log(`build/icon.ico written, ${WINDOWS.join(', ')} px, the art filling the square`);
+  }
 
   app.exit(0);
-});
+}).catch(fail);

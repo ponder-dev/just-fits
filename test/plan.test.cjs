@@ -225,3 +225,15 @@ test('a sound correction aims lower, and a bad ask is refused', () => {
   assert.throws(() => plan.planAudio({ durationSec: 0, targetBytes: MB }), /without a duration/);
   assert.throws(() => plan.planAudio({ durationSec: 5, targetBytes: 0 }), /without a target size/);
 });
+
+test('60 frames a second are not kept at the price of a much smaller picture', () => {
+  const at = (fps, targetBytes, durationSec = 16) => plan.planVideo({ durationSec, targetBytes, width: 1920, height: 1080, fps });
+  // 30 fps gets 432p here; 60 fps would get 270p.
+  const starved = at(60, 2 * MB);
+  assert.equal(starved.fps, 30);
+  assert.equal(starved.height, at(30, 2 * MB).height);
+  // One step smaller is a fair price for the smoother motion.
+  const roomy = at(60, 10 * MB);
+  assert.equal(roomy.fps, 60);
+  assert.ok(roomy.height >= at(30, 10 * MB).height * 2 / 3, `${roomy.height}`);
+});

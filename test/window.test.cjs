@@ -1,5 +1,6 @@
 'use strict';
 process.env.KIT_NO_EXTERNAL = '1';   // never the person's real browser: the kit's guard records every external open instead
+const { fitCheck } = require('../scripts/kit/window-test.cjs');   // before main: this is what puts the guard in
 
 /*
  * Boots the real window offscreen and checks it renders.
@@ -40,7 +41,7 @@ process.on('exit', () => { try { fs.rmSync(profile, { recursive: true, force: tr
 // before the require so main registers nothing and opens no window itself.
 process.env.JUST_TEST_NO_WINDOW = '1';
 require('../src/main.cjs').registerHandlers();
-if (!require('electron').shell.openExternal.kitGuard) throw new Error('shell.openExternal is not guarded, so a click in this test could open the real browser (KIT_NO_EXTERNAL and the kit guard in src/kit/window.cjs)');
+if (!require('electron').shell.openExternal.kitGuard) throw new Error('shell.openExternal is not guarded, so a click in this test could open the real browser (KIT_NO_EXTERNAL and the kit guard in scripts/kit/window-test.cjs)');
 
 // The screenshot path is the first plain argument after this script's own
 // name; with no name on argv (a packaged app running the test as its main),
@@ -54,7 +55,7 @@ app.on('window-all-closed', () => {});
 
 app.whenReady().then(async () => {
   // The kit's frame, as main gives every window (the kit check makes sure it does).
-  const { frame, dress, fitCheck } = require('../src/kit/window.cjs');
+  const { frame, dress } = require('../src/kit/window.cjs');
   const win = new BrowserWindow({
     ...frame(),
     width: 720, height: 900, show: false,
@@ -632,7 +633,7 @@ app.whenReady().then(async () => {
     '-t', '20', '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '3000k', '-pix_fmt', 'yuv420p', longClip]);
   const longRun = await win.webContents.executeJavaScript(`window.fits.fit(${JSON.stringify(longClip)}, 40000)`);
   tidy(longDir);
-  if (!/^This is too long for that size: expect a small, blurry picture/.test(longRun.note || '')) problems.push('a too-long video should come back with the shared note: ' + JSON.stringify(longRun.note));
+  if (!/^This is too long for \d+(\.\d)? (KB|MB): expect a small, blurry picture/.test(longRun.note || '')) problems.push('a too-long video should come back with the shared note: ' + JSON.stringify(longRun.note));
 
   // A sound file goes through the same queue and done screen as a video: it
   // comes in with the sound icon, its size and its length (no frame, no NaN),
@@ -808,6 +809,106 @@ app.whenReady().then(async () => {
     await exec(`window.localStorage.clear()`).catch(() => {});
     tidy(keepDir);
   }
+  // An empty file and a half-copied one are called so, as the command line does.
+  const badDir = fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-window-'));
+  try {
+    const empty = path.join(badDir, 'empty.mp4');
+    const half = path.join(badDir, 'half.jpg');
+    fs.writeFileSync(empty, '');
+    execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x480', '-frames:v', '1', half]);
+    fs.truncateSync(half, Math.floor(fs.statSync(half).size * 0.3));
+    const said = await exec(`Promise.all(${JSON.stringify([empty, half])}.map(async (f) => (await window.fits.probe(f)).message))`);
+    const rows = await exec(`(async () => { await intake(${JSON.stringify([empty, half])}); document.getElementById('go').click();
+      for (let i = 0; i < 100 && document.getElementById('run').dataset.state === 'working'; i++) await new Promise((r) => setTimeout(r, 100));
+      return [...document.querySelectorAll('#run .k-run-queue li')].map((li) => li.querySelector('.k-q-name').textContent + ': ' + li.querySelector('.k-q-note').textContent).sort(); })()`);
+    if (said[0] !== 'empty.mp4 is empty.' || said[1] !== 'half.jpg is damaged or incomplete: the file stops part way.') problems.push('an empty or half-copied file should be called so: ' + JSON.stringify(said));
+    if (rows.join('|') !== 'empty.mp4: Empty|half.jpg: Damaged or incomplete') problems.push('the queue should call them so too: ' + JSON.stringify(rows));
+  } catch (err) {
+    problems.push('damaged files: ' + (err && err.stack || err));
+  } finally {
+    tidy(badDir);
+  }
+
+  // A result the window makes, and a file it copies in as it is, take the
+  // source's dates.
+  const datesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-window-'));
+  try {
+    const folder = path.join(datesDir, 'Old');
+    fs.mkdirSync(folder);
+    const made = new Date('2019-01-02T12:00:00Z');
+    const changed = new Date('2020-03-04T12:00:00Z');
+    for (const [name, size] of [['big.png', '1600x1200'], ['small.png', '160x120']]) {
+      const file = path.join(folder, name);
+      execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=${size}`, '-frames:v', '1', file]);
+      fs.utimesSync(file, made, made);
+      fs.utimesSync(file, changed, changed);
+    }
+    await exec(`(async () => {
+      await intake([${JSON.stringify(folder)}]);
+      const custom = document.getElementById('custom');
+      custom.value = '0.1';
+      custom.dispatchEvent(new Event('input', { bubbles: true }));
+      const box = document.getElementById('beside');
+      box.checked = false;
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('go').click();
+      ${finish}
+    })()`);
+    for (const name of ['big-fits.jpg', 'small-fits.png']) {
+      const st = fs.statSync(path.join(datesDir, 'Old (fitted)', name));
+      const wrong = st.mtime.toISOString() !== changed.toISOString() || (process.platform === 'darwin' && st.birthtime.toISOString() !== made.toISOString());
+      if (wrong) problems.push(`${name} did not take its source's dates: created ${st.birthtime.toISOString()}, modified ${st.mtime.toISOString()}`);
+    }
+  } catch (err) {
+    problems.push('dates: ' + (err && err.stack || err));
+  } finally {
+    await exec(`window.localStorage.clear()`).catch(() => {});
+    tidy(datesDir);
+  }
+
+  // Several files at once say each file's notes under its row, the same ones
+  // as one file's done card and the command line, and keep them across a
+  // language switch.
+  const notesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-window-'));
+  try {
+    const at = (n) => path.join(notesDir, n);
+    const q = (...args) => execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', ...args]);
+    const lavfi = (src) => ['-f', 'lavfi', '-i', src];
+    q(...lavfi('testsrc2=size=300x300'), '-frames:v', '1', at('cover.jpg'));
+    q(...lavfi('anoisesrc=d=30:c=pink:a=0.5'), '-i', at('cover.jpg'), '-map', '0:a', '-map', '1:v', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '192k', '-c:v', 'mjpeg', '-disposition:v', 'attached_pic', at('song.mp3'));
+    q(...lavfi('testsrc2=size=1280x720:rate=30:duration=4'), '-c:v', 'libx264', '-b:v', '4000k', '-pix_fmt', 'yuv420p', '-metadata', 'location=+10.0000+020.0000/', '-metadata', 'title=Somewhere', at('tagged.mp4'));
+    q(...lavfi('testsrc2=size=160x120'), '-frames:v', '1', at('small.png'));
+    fs.rmSync(at('cover.jpg'));
+    await exec(`(async () => {
+      await intake(${JSON.stringify([at('song.mp3'), at('tagged.mp4'), at('small.png')])});
+      const custom = document.getElementById('custom');
+      custom.value = '0.1';
+      custom.dispatchEvent(new Event('input', { bubbles: true }));
+      document.getElementById('go').click();
+      ${finish}
+    })()`);
+    const under = () => exec(`[...document.querySelectorAll('#run .k-run-queue li')].map((li) => {
+      const more = li.querySelector('.q-more');
+      const name = li.querySelector('.k-q-name').getBoundingClientRect();
+      return !more ? '' : more.getBoundingClientRect().top >= name.bottom - 1 && more.scrollWidth <= more.clientWidth + 1 ? more.textContent : 'not under the row: ' + more.textContent;
+    })`);
+    const rows = await under();
+    // The treble left depends on the ffmpeg; the command line test holds that note to a sound every one cuts.
+    if (!/^The cover picture was left out\. The sound went from 2 channels to 1\.( The sound is muffled: much of the treble was lost\.)?$/.test(rows[1]) || !/Kept from the original: location, title\.$/.test(rows[2]) || rows[0] !== '') problems.push('several files should say each file\'s notes under its row: ' + JSON.stringify(rows));
+    await pick('es', true);
+    await pick('en', true);
+    const back = await under();
+    if (JSON.stringify(back) !== JSON.stringify(rows)) problems.push('the notes under the rows are gone after a language switch: ' + JSON.stringify(back));
+    await exec(`(async () => { await take(${JSON.stringify(at('tagged.mp4'))}); document.getElementById('go').click(); ${finish} })()`);
+    const one = await exec(`document.querySelector('#run .k-run-done-where').textContent`);
+    if (!/Kept from the original: location, title\. Saved as /.test(one)) problems.push('one file\'s done card should name what was kept from the original: ' + one);
+  } catch (err) {
+    problems.push('notes under the rows: ' + (err && err.stack || err));
+  } finally {
+    await exec(`window.localStorage.clear()`).catch(() => {});
+    tidy(notesDir);
+  }
+
   // Your turn in a flow (CONTRACT.md section 13). The belt opens the window with --belt-turn <handoff.json>:
   // a handoff that is not understood leaves the start screen alone; a good one loads the files as if
   // dropped and shows the bar; the results land in the flow's folder (a file already small enough is
@@ -929,6 +1030,30 @@ app.whenReady().then(async () => {
     problems.push('language switch: ' + (err && err.stack || err));
   } finally {
     await win.webContents.executeJavaScript(`window.localStorage.clear()`).catch(() => {});
+  }
+
+  // The app ending while a file is being fitted ends ffmpeg and leaves nothing
+  // half done. Last, since nothing can be fitted after it.
+  const quitDir = fs.mkdtempSync(path.join(os.tmpdir(), 'justfits-window-quit-'));
+  try {
+    const clip = path.join(quitDir, 'slow.mp4');
+    execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=30:duration=60', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', clip]);
+    const logs = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith(`justfits-${process.pid}-`));
+    // Which ffmpegs have this test's clip open (no pgrep on Windows).
+    const encoders = () => { try { return execFileSync('pgrep', ['-f', path.basename(quitDir)], { encoding: 'utf8' }).split('\n').filter(Boolean).map(Number); } catch { return []; } };
+    await win.webContents.executeJavaScript(`void window.fits.fit(${JSON.stringify(clip)}, 8e6)`);
+    for (let i = 0; i < 100 && !logs().length; i++) await new Promise((r) => setTimeout(r, 100));
+    const had = logs().length;
+    app.emit('will-quit', { preventDefault() {} });
+    await new Promise((r) => setTimeout(r, 500));
+    const left = process.platform === 'win32' ? [] : encoders();
+    if (!had) problems.push('quitting setup: the encode had not started');
+    if (left.length || logs().length || fs.readdirSync(quitDir).join() !== 'slow.mp4') problems.push(`quitting mid-run left ffmpeg ${left.join(' ') || 'ended'}, logs ${logs().join(' ') || 'none'}, files ${fs.readdirSync(quitDir).join(' ')}`);
+    for (const pid of left) process.kill(pid, 'SIGKILL');   // started by this test
+  } catch (err) {
+    problems.push('quitting mid-run: ' + (err && err.stack || err));
+  } finally {
+    tidy(quitDir);
   }
 
   if (shot) {

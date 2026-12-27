@@ -1,7 +1,7 @@
 'use strict';
 
 /*
- * The tar.gz's launcher (scripts/linux-after-pack.cjs) starts the app with
+ * The tar.gz's launcher (scripts/kit/linux-after-pack.cjs) starts the app with
  * --no-sandbox only where Chromium's sandbox cannot work. Runs the real
  * generated launcher against a stand-in binary that prints its arguments, with
  * `unshare` and `stat` stood in for too, so each case can be had on any OS.
@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const afterPack = require('../scripts/linux-after-pack.cjs');
+const afterPack = require('../scripts/kit/linux-after-pack.cjs');
 
 const pkg = require('../package.json');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher-test-'));

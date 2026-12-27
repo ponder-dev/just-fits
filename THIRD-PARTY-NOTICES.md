@@ -46,7 +46,7 @@ All four were read out of the builds those sources served, last on 15 November
 2026. Publishers change their configure lines, so the copy on your machine is
 the authoritative answer for your copy.
 
-`scripts/fetch-ffmpeg.mjs` is what downloads them, and it is the complete
+`scripts/kit/fetch-ffmpeg.mjs` is what downloads them, and it is the complete
 record of where they came from. To see exactly how the copy on your machine
 was configured, including every library compiled into it:
 

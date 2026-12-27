@@ -11,6 +11,10 @@
  * ffmpeg arguments.
  */
 
+// A name Windows keeps for a device is refused for -o (the kit's rule), on every
+// platform, since a script written on a Mac may well be run on Windows.
+const { isDeviceName } = require('./kit/options.cjs');
+
 // Decimal megabytes, not mebibytes. Services are vague about which they mean,
 // and being wrong in this direction leaves us slightly under the limit rather
 // than slightly over it, which is the only direction that matters.
@@ -173,14 +177,21 @@ function pickFrame(videoKbps, srcW, srcH, srcFps) {
   const rungs = [shortEdge, ...SHORT_EDGES.filter((e) => e < shortEdge)];
 
   for (const bar of [GOOD_BPP, MIN_BPP]) {
-    for (const fps of rates) {
+    const largest = (fps) => {
       for (const edge of rungs) {
         const { width, height } = scaleToShortEdge(srcW, srcH, edge);
         if (bppFor(videoKbps, width, height, fps) >= bar) {
           return { width, height, fps, rough: bar === MIN_BPP };
         }
       }
-    }
+      return null;
+    };
+    const atLast = largest(rates[rates.length - 1]);
+    if (!atLast) continue;
+    // A fast source keeps its rate only while that costs about one size step:
+    // its picture at least two thirds of what 30 fps would allow.
+    const own = largest(rates[0]);
+    return own && Math.min(own.width, own.height) * 3 >= Math.min(atLast.width, atLast.height) * 2 ? own : atLast;
   }
 
   // Nothing clears even the low bar. Take the smallest rung and be honest
@@ -284,6 +295,11 @@ function correctionFor(actualBytes, targetBytes, previous = 1) {
   return Math.max(0.1, Math.min(next, previous));
 }
 
+/** A share of the size, in even numbers. */
+function scaleBy(width, height, share) {
+  return { width: even(width * share), height: even(height * share) };
+}
+
 /** A still image, where quality is a dial rather than a bitrate. */
 function planImage({ targetBytes, width, height, attempt = 0 }) {
   // JPEG quality in ffmpeg's -q:v scale, where 2 is best and 31 is worst.
@@ -296,22 +312,6 @@ function planImage({ targetBytes, width, height, attempt = 0 }) {
     lastResort: attempt >= 4,
     targetBytes,
   };
-}
-
-/*
- * Windows opens a device, not a file, for these names with any extension and
- * in any case (con.mp4, NUL, lpt1.txt), so the result would vanish while the
- * command reported success. Refused on every platform, since a script written
- * on a Mac may well be run on Windows. Windows also ignores trailing dots and
- * spaces, so "nul. " is NUL too.
- */
-function isDeviceName(outPath) {
-  if (typeof outPath !== 'string') return false;
-  // Windows reads a name only up to its first dot and ignores spaces before
-  // it, so "CON .mp4" and "con.take2.mp4" open the device as surely as "CON".
-  // The same rule in every tool, so a name refused by one is refused by all.
-  const head = outPath.split(/[\\/]/).pop().split('.')[0].replace(/ +$/, '');
-  return /^(con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])$/i.test(head);
 }
 
 // The sentence for a video too long for its target, the same words in the
@@ -338,6 +338,13 @@ function lengthNote(p, size) {
   return '';
 }
 
+// The length note a run starts with, from its first plan: what the command line
+// says before encoding and the window on its done card and rows.
+function noteBefore(info, targetBytes, size) {
+  if (info.kind !== 'video' && info.kind !== 'audio') return '';
+  return lengthNote((info.kind === 'audio' ? planAudio : planVideo)({ ...info, targetBytes }), size);
+}
+
 /*
  * Said when sound made mono could not be brought back to the original's
  * loudness without clipping (the engine's quieterDb).
@@ -347,10 +354,30 @@ function soundNote(quieterDb) {
   return planWords.t('The sound is {db} dB quieter than the original: it was made mono to fit, and any louder would distort.', { db: quieterDb });
 }
 
+// What else the sound lost on the way to fitting (the engine's lost), each said
+// only when it happened. soundNote and lengthNote may already have said it.
+function lossNotes({ lost = {}, quieterDb, plan: p } = {}) {
+  const notes = [];
+  if (lost.cover) notes.push(planWords.t('The cover picture was left out.'));
+  if (lost.to < lost.from && !(quieterDb > 0)) notes.push(planWords.t('The sound went from {from} channels to {to}.', { from: lost.from, to: lost.to }));
+  if (lost.muffled && !(p && p.sound && p.hopeless)) notes.push(planWords.t('The sound is muffled: much of the treble was lost.'));
+  return notes;
+}
+
+// The private details a result still carries (the engine's keptDetails), named.
+function keptNote(kept = []) {
+  if (!kept.length) return '';
+  const names = { location: planWords.t('location'), title: planWords.t('title'), comment: planWords.t('comment') };
+  return planWords.t('Kept from the original: {names}.', { names: kept.map((n) => names[n]).join(', ') });
+}
+
 module.exports = {
+  keptNote,
+  lossNotes,
   soundNote,
   MB,
   lengthNote,
+  noteBefore,
   BASE64,
   TARGETS,
   targets,
@@ -359,6 +386,7 @@ module.exports = {
   HEADROOM,
   planVideo,
   planImage,
+  scaleBy,
   planAudio,
   correctionFor,
   scaleToShortEdge,

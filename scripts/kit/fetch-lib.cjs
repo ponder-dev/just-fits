@@ -1,3 +1,4 @@
+/* PonderDev kit 1.9.0, built from kit/src. Do not edit: run bin/kit-sync. */
 'use strict';
 
 /*
@@ -38,13 +39,11 @@ function unzipCommand(platform, zip, dir) {
  *                      such a build says so itself: "nonfree and
  *                      unredistributable". Nobody may redistribute it, us
  *                      included, whatever the app around it is licensed as.
- *   --enable-gpl       Required. Without it there is no libx264 in the build,
- *                      and the licence story in THIRD-PARTY-NOTICES.md is not
- *                      the one being told.
- *   --enable-libx264   Required in ffmpeg. It is the only H.264 encoder these
- *                      builds carry, and the app cannot encode without it.
- *                      ffprobe never encodes, so a missing libx264 there is
- *                      only worth a note.
+ *   --enable-gpl       Required. Without it the licence story in
+ *                      THIRD-PARTY-NOTICES.md is not the one being told.
+ *   --enable-<name>    Required in ffmpeg for each encoder kit.json names in
+ *                      ffmpeg.needs (libx264 when it names none). ffprobe never
+ *                      encodes, so it is not asked.
  *
  * --enable-version3 is reported but never enforced: it decides whether the
  * build is GPL v2 or later or GPL v3 or later, which the notices have to state
@@ -81,22 +80,21 @@ function configFromBytes(buf) {
 
 // Why this build may not ship, or null when it may. `marked` is whether the
 // binary carries the nonfree self-report anywhere in its bytes.
-function licenceProblem(tool, config, marked) {
+// `needs` is the encoders the tool cannot do without (kit.json, ffmpeg.needs).
+function licenceProblem(tool, config, marked, needs = ['libx264']) {
   if (marked || /--enable-nonfree\b/.test(config)) {
     return 'This build is nonfree. It reports itself as "nonfree and unredistributable",\n' +
-      '  which means nobody may redistribute it, so it cannot ship inside Just Fits.';
+      '  which means nobody may redistribute it, so it cannot ship inside this app.';
   }
   if (!config) return 'No ffmpeg configure line in this file. It may not be an ffmpeg build at all.';
   if (!/--enable-gpl\b/.test(config)) {
-    return 'Not built with --enable-gpl, so it carries no libx264 and is not the build the notices describe.';
+    return 'Not built with --enable-gpl, so it is not the build the notices describe.';
   }
-  if (tool === 'ffmpeg' && !hasX264(config)) return 'No libx264 in this build. Just Fits cannot encode without it.';
-  return null;
+  const without = tool === 'ffmpeg' && needs.find((n) => !carries(config, n));
+  return without ? `No ${without} in this build, and this app cannot do without it.` : null;
 }
 
-function hasX264(config) {
-  return /--enable-libx264(?![\w-])/.test(config);
-}
+const carries = (config, name) => new RegExp(`--enable-${name}(?![\\w-])`).test(config);
 
 function licenceOf(config) {
   return /--enable-version3\b/.test(config) ? 'GPL v3 or later' : 'GPL v2 or later';
@@ -104,5 +102,5 @@ function licenceOf(config) {
 
 module.exports = {
   wanted, unzipCommand, ALL,
-  NONFREE_MARK, configFromVersion, configFromBytes, licenceProblem, licenceOf, hasX264,
+  NONFREE_MARK, configFromVersion, configFromBytes, licenceProblem, licenceOf,
 };

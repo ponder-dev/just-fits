@@ -584,3 +584,176 @@ test('an already-fitting picture or video is never copied under another kind\'s 
   run([png, '--to', '1GB', '-o', kept, '-q']);
   assert.ok(fs.existsSync(kept));
 });
+
+/* --- damaged, odd names, what is lost or kept, stopping ------------------ */
+
+const media = (name, ...args) => {
+  const out = path.join(dir, name);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', ...args, out]);
+  return out;
+};
+const noise = (seconds, colour = 'pink') => ['-f', 'lavfi', '-i', `anoisesrc=d=${seconds}:c=${colour}:a=0.4:r=48000`];
+const report = (args) => lines(spawnSync(process.execPath, [CLI, ...args, '--json'], { encoding: 'utf8', cwd: dir }).stdout);
+const half = (from, name) => {
+  const bytes = fs.readFileSync(from);
+  const to = path.join(path.dirname(from), name);
+  fs.writeFileSync(to, bytes.subarray(0, bytes.length >> 1));
+  return to;
+};
+
+test('an empty or half-copied file is called so, and never "already fits"', { timeout: 120000 }, () => {
+  if (!FFMPEG) return;
+  const folder = path.join(dir, 'Damaged');
+  const whole = media('Damaged/whole.png', '-f', 'lavfi', '-i', 'testsrc2=size=640x480', '-frames:v', '1');
+  const cut = half(whole, 'cut.png');
+  const empty = path.join(folder, 'empty.mp4');
+  fs.writeFileSync(empty, '');
+  assert.equal(report([cut])[0].message, 'cut.png is damaged or incomplete: the file stops part way.');
+  assert.equal(report([empty])[0].message, 'empty.mp4 is empty.');
+  const all = report([folder]);
+  assert.deepEqual(all.filter((o) => o.type === 'error').map((o) => path.basename(o.input)), ['cut.png', 'empty.mp4']);
+  assert.deepEqual(fs.readdirSync(folder + ' (fitted)'), ['whole-fits.png'], 'a cut file was copied in');
+});
+
+test('names with a colon or a leading dash are read', { timeout: 120000, skip: process.platform === 'win32' && 'no colon in a Windows name' }, () => {
+  if (!FFMPEG) return;
+  media('12:30.png'.replace(':', '-'), '-f', 'lavfi', '-i', 'testsrc2=size=640x480', '-frames:v', '1');
+  fs.renameSync(path.join(dir, '12-30.png'), path.join(dir, '12:30.png'));
+  fs.copyFileSync(path.join(dir, '12:30.png'), path.join(dir, '-shot.png'));
+  for (const args of [['12:30.png', '--to', '10KB'], ['--to', '10KB', '--', '-shot.png']]) {
+    const r = spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', cwd: dir });
+    assert.equal(r.status, 0, r.stderr);
+  }
+});
+
+test('.heif, .hif and camcorder videos in a folder are not left out', () => {
+  const folder = path.join(dir, 'Endings');
+  fs.mkdirSync(folder);
+  const names = ['a.heif', 'b.hif', 'c.mpg', 'd.3gp', 'e.wmv', 'f.mts'];
+  for (const n of names) fs.writeFileSync(path.join(folder, n), 'x');
+  assert.deepEqual(report([folder, '--dry-run']).filter((o) => o.input).map((o) => path.basename(o.input)), names);
+});
+
+test('lost cover art, fewer channels and muffled sound are said, and only then', { timeout: 300000 }, () => {
+  if (!FFMPEG) return;
+  const cover = media('cover.jpg', '-f', 'lavfi', '-i', 'testsrc2=size=300x300', '-frames:v', '1');
+  const song = media('song.mp3', ...noise(30), '-i', cover, '-map', '0:a', '-map', '1:v', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '192k', '-c:v', 'mjpeg', '-disposition:v', 'attached_pic');
+  const surround = media('surround.wav', ...noise(20), '-ac', '6');
+  const notesOf = (file, to) => report([file, '--to', to])[0].notes || [];
+  assert.deepEqual(notesOf(song, '500KB'), ['The cover picture was left out.']);
+  assert.deepEqual(notesOf(surround, '400KB'), ['The sound went from 6 channels to 2.']);
+  assert.deepEqual(notesOf(song, '100KB').slice(0, 2), ['The cover picture was left out.', 'The sound went from 2 channels to 1.']);
+  // How much treble goes depends on the ffmpeg (the newer one in Windows and Linux keeps more), so a sound every one of them cuts.
+  const hiss = media('hiss.mp3', ...noise(30, 'white'), '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '192k');
+  assert.ok(notesOf(hiss, '70KB').includes('The sound is muffled: much of the treble was lost.'));
+  // Nothing high in it to lose.
+  const low = media('hum.wav', '-f', 'lavfi', '-i', 'sine=frequency=300:duration=30', '-ac', '1');
+  assert.deepEqual(notesOf(low, '100KB'), []);
+});
+
+test('location and title that travel into the result are named', { timeout: 120000 }, () => {
+  if (!FFMPEG) return;
+  const tags = ['-metadata', 'location=+10.0000+020.0000/', '-metadata', 'title=Somewhere'];
+  const clip = media('tagged.mp4', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=4', '-c:v', 'libx264', '-b:v', '4000k', '-pix_fmt', 'yuv420p', ...tags);
+  const sound = media('tagged.wav', ...noise(30), '-metadata', 'title=Somewhere');
+  assert.deepEqual(report([clip, '--to', '500KB'])[0].notes, ['Kept from the original: location, title.']);
+  assert.ok(report([sound, '--to', '500KB'])[0].notes.includes('Kept from the original: title.'));
+  const plain = spawnSync(process.execPath, [CLI, clip, '--to', '500KB'], { encoding: 'utf8' });
+  assert.match(plain.stderr, /^Kept from the original: location, title\.$/m);
+});
+
+test('-o with an ending that is not written is refused before anything is made', { timeout: 120000 }, () => {
+  if (!FFMPEG) return;
+  const clip = media('ends.mp4', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30:duration=2', '-c:v', 'libx264', '-b:v', '2000k', '-pix_fmt', 'yuv420p');
+  for (const name of ['ends-out.mpg', 'ends-out.wmv', 'ends-out.flv', 'ends-out.txt']) {
+    assert.throws(() => run([clip, '--to', '100KB', '-o', path.join(dir, name)]), (e) =>
+      e.status === 2 && /ends\.mp4 is a video, so it comes out as an MP4\. Give -o a name ending in \.mp4\./.test(e.stderr || ''), name);
+    assert.ok(!fs.existsSync(path.join(dir, name)));
+  }
+  // An MP4 by its other name, and a name with no ending, are still written.
+  for (const name of ['ends-out.m4v', 'ends-out-bare']) {
+    run([clip, '--to', '100KB', '-o', path.join(dir, name), '--quiet']);
+    assert.ok(fs.existsSync(path.join(dir, name)), name);
+  }
+});
+
+test('a result, and a file copied as it is, take the source\'s dates', { timeout: 120000 }, () => {
+  if (!FFMPEG) return;
+  const desk = fs.mkdtempSync(path.join(dir, 'dates-'));
+  const made = new Date('2019-01-02T12:00:00Z');
+  const changed = new Date('2020-03-04T12:00:00Z');
+  const source = (name, ...args) => {
+    const file = path.join(desk, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', ...args, file]);
+    fs.utimesSync(file, made, made);
+    fs.utimesSync(file, changed, changed);
+    return file;
+  };
+  const picture = (name, size) => source(name, '-f', 'lavfi', '-i', `testsrc2=size=${size}`, '-frames:v', '1');
+  const big = picture('big.png', '1600x1200');
+  const small = picture('small.png', '160x120');
+  const clip = source('clip.mp4', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=2', '-c:v', 'libx264', '-b:v', '4000k', '-pix_fmt', 'yuv420p');
+  const song = source('song.wav', '-f', 'lavfi', '-i', 'sine=frequency=300:duration=20');
+  picture('Holiday/big.png', '1600x1200');
+  picture('Holiday/small.png', '160x120');
+
+  for (const file of [big, clip, song]) run([file, '--to', '100KB', '--quiet']);
+  run([big, '--to', '100KB', '-o', path.join(desk, 'named.jpg'), '--quiet']);
+  run([small, '--to', '100KB', '-o', path.join(desk, 'copy.png'), '--quiet']);
+  run([path.join(desk, 'Holiday'), '--to', '100KB', '--quiet']);
+  for (const name of ['big-fits.jpg', 'clip-fits.mp4', 'song-fits.m4a', 'named.jpg', 'copy.png', 'Holiday (fitted)/big-fits.jpg', 'Holiday (fitted)/small-fits.png']) {
+    const st = fs.statSync(path.join(desk, name));
+    assert.equal(st.mtime.toISOString(), changed.toISOString(), `${name}: modified`);
+    if (process.platform === 'darwin') assert.equal(st.birthtime.toISOString(), made.toISOString(), `${name}: created`);
+  }
+});
+
+test('a file that may not be opened is called so', { skip: (process.platform === 'win32' || process.getuid() === 0) && 'no unreadable files here' }, () => {
+  if (!FFMPEG) return;
+  const file = path.join(dir, 'locked.png');
+  fs.writeFileSync(file, 'x', { mode: 0 });
+  assert.throws(() => run([file]), (e) => e.status === 1 && /^Just Fits is not allowed to open locked\.png\.$/m.test(e.stderr || ''));
+});
+
+// Signalled once `when` sees the run at the wanted point.
+async function stopAt(args, signal, when) {
+  const tmp = fs.mkdtempSync(path.join(dir, 'stop-tmp-'));
+  const child = require('node:child_process').spawn(process.execPath, [CLI, ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TMPDIR: tmp } });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (c) => { stdout += c; });
+  child.stderr.on('data', (c) => { stderr += c; });
+  const closed = new Promise((resolve) => child.on('exit', (c, s) => resolve(s || c)));
+  for (let i = 0; i < 2000 && !when(tmp); i++) await new Promise((r) => setTimeout(r, 50));
+  child.kill(signal);
+  const code = await closed;
+  const ffmpeg = spawnSync('pgrep', ['-f', `ffmpeg.*${path.basename(dir)}`], { encoding: 'utf8' }).stdout.trim();
+  return { code, stdout, stderr, tmp: fs.readdirSync(tmp), ffmpeg };
+}
+
+test('a terminate signal ends ffmpeg, removes the unfinished result and temp files, and says so', { skip: process.platform === 'win32' && 'no POSIX signals', timeout: 300000 }, async () => {
+  if (!FFMPEG) return;
+  const clip = media('stopped.mp4', '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=30', '-t', '40', '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '8000k', '-pix_fmt', 'yuv420p');
+  const out = path.join(dir, 'stopped-fits.mp4');
+  const r = await stopAt([clip, '--to', '8MB', '--json'], 'SIGTERM', () => fs.existsSync(out));
+  assert.equal(r.code, 143);
+  assert.equal(r.ffmpeg, '', 'ffmpeg was left running');
+  assert.equal(fs.existsSync(out), false, 'an unfinished result was left');
+  assert.deepEqual(r.tmp, []);
+  assert.deepEqual(lines(r.stdout).at(-1), { type: 'done', ok: false, results: 0, skipped: 0, failed: 0, over: 0, exit: 143 });
+});
+
+test('a stopped folder run says what was saved, and ends with a done line', { skip: process.platform === 'win32' && 'no POSIX signals', timeout: 300000 }, async () => {
+  if (!FFMPEG) return;
+  const folder = path.join(dir, 'Stopping');
+  media('Stopping/a.png', '-f', 'lavfi', '-i', 'testsrc2=size=1600x1200', '-frames:v', '1');
+  media('Stopping/b.mp4', '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=30', '-t', '40', '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '8000k', '-pix_fmt', 'yuv420p');
+  const into = folder + ' (fitted)';
+  const writing = () => fs.existsSync(path.join(into, 'b-fits.mp4'));
+  const r = await stopAt([folder, '--to', '8MB'], 'SIGINT', writing);
+  assert.equal(r.code, 130);
+  assert.deepEqual(fs.readdirSync(into), ['a-fits.png'], 'the finished file only');
+  assert.ok(r.stderr.endsWith(`Stopped. 1 file was saved in ${into}.\n`), r.stderr);
+});

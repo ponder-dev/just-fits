@@ -15,7 +15,7 @@
 // a frame is a video player. A press is nobody else's, and it says what the
 // app does without needing to be explained.
 //
-//   node scripts/make-icon.mjs && npx electron scripts/icons.cjs && ./scripts/make-icns.sh
+//   node scripts/make-icon.mjs && npx electron scripts/kit/icons.cjs && ./scripts/kit/make-icns.sh
 
 import fs from 'node:fs/promises';
 import path from 'node:path';

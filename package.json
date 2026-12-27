@@ -1,7 +1,7 @@
 {
   "name": "justfits",
   "productName": "Just Fits",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "description": "Make a file small enough to send. Compresses video and images to an exact size limit, entirely on your own machine.",
   "author": {
     "name": "PonderDev",
@@ -23,23 +23,23 @@
   },
   "private": true,
   "scripts": {
-    "start": "node scripts/electron.cjs .",
+    "start": "node scripts/kit/electron.cjs .",
     "test": "node test/plan.test.cjs && node test/contract.test.cjs && node test/skill.test.cjs && node test/workflow.test.cjs && node test/scripts.test.cjs && node test/linux-launcher.test.cjs && node test/encode.test.cjs && node test/words.test.cjs && node test/cli.test.cjs && node test/safety.test.cjs",
-    "fetch-ffmpeg": "node scripts/fetch-ffmpeg.mjs",
+    "fetch-ffmpeg": "node scripts/kit/fetch-ffmpeg.mjs",
     "licences": "node scripts/make-licenses.mjs",
     "icon": "npm run icon:svg && npm run icon:raster && npm run icon:icns",
-    "dist:mac": "node scripts/fetch-ffmpeg.mjs --mac && npm run icon && npm run licences && electron-builder --mac",
-    "dist:win": "node scripts/fetch-ffmpeg.mjs --win && npm run icon:svg && npm run icon:raster && npm run licences && electron-builder --win",
-    "dist": "node scripts/fetch-ffmpeg.mjs --all && npm run icon && npm run licences && electron-builder --mac --win --linux",
+    "dist:mac": "node scripts/kit/fetch-ffmpeg.mjs --mac && npm run icon && npm run licences && electron-builder --mac",
+    "dist:win": "node scripts/kit/fetch-ffmpeg.mjs --win && npm run icon:svg && npm run icon:raster && npm run licences && electron-builder --win",
+    "dist": "node scripts/kit/fetch-ffmpeg.mjs --all && npm run icon && npm run licences && electron-builder --mac --win --linux",
     "cli": "node src/cli.cjs",
-    "test:window": "node scripts/electron.cjs test/window.test.cjs",
-    "dist:linux": "node scripts/fetch-ffmpeg.mjs --linux && npm run icon:ensure && npm run licences && electron-builder --linux",
+    "test:window": "node scripts/kit/electron.cjs test/window.test.cjs",
+    "dist:linux": "node scripts/kit/fetch-ffmpeg.mjs --linux && npm run icon:ensure && npm run licences && electron-builder --linux",
     "icon:png": "npm run icon:svg && npm run icon:raster",
-    "icon:ensure": "node scripts/ensure-icon.cjs",
+    "icon:ensure": "node scripts/kit/ensure-icon.cjs",
     "icon:svg": "node scripts/make-icon.mjs",
-    "icon:raster": "node scripts/electron.cjs scripts/icons.cjs",
-    "icon:icns": "./scripts/make-icns.sh",
-    "postinstall": "node scripts/link-skill.cjs"
+    "icon:raster": "node scripts/kit/electron.cjs scripts/kit/icons.cjs",
+    "icon:icns": "./scripts/kit/make-icns.sh",
+    "postinstall": "node scripts/kit/link-skill.cjs"
   },
   "devDependencies": {
     "electron": "43.8.13",
@@ -51,7 +51,7 @@
     "THIRD-PARTY-NOTICES.md",
     "licenses/**/*",
     "agents/**/*",
-    "scripts/link-skill.cjs"
+    "scripts/kit/link-skill.cjs"
   ],
   "overrides": {
     "@electron-internal/extract-zip": "1.0.5"
